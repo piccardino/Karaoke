@@ -1,157 +1,144 @@
-const express = require('express');
-const http = require('http');
-const { Server } = require('socket.io');
-const path = require('path');
-const cors = require('cors');
-const fs = require('fs');
-const roomManager = require('./services/roomManager');
-const audioCache = require('./services/audioCache');
+import express from 'express'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { randomInt, randomUUID } from 'node:crypto'
+import { WebSocketServer } from 'ws'
+import { fileURLToPath } from 'node:url'
 
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server, {
-  cors: { origin: '*' }
-});
+const app = express()
+const root = fileURLToPath(new URL('.', import.meta.url))
+const html = readFileSync(root + 'index.html', 'utf8')
+  .replace('data-mode="static"', 'data-mode="server"')
+  .replaceAll('https://cdn.jsdelivr.net/npm/@fontsource-variable/manrope@5.3.2/files/', '/fonts/')
+app.get(['/', '/index.html'], (_, res) => res.type('html').send(html))
+app.use('/src', express.static(root + 'src'))
+app.use('/fonts', express.static(root + 'node_modules/@fontsource-variable/manrope/files'))
+app.use('/three', express.static(root + 'node_modules/three/build'))
+app.get('/qr.js', (_, res) => res.sendFile(root + 'node_modules/qrcode-generator/dist/qrcode.mjs'))
+app.get('/sw.js', (_, res) => res.sendFile(root + 'sw.js'))
+app.get('/api/config', (_, res) =>
+  res.json({ search: !!process.env.YOUTUBE_API_KEY, publicUrl: process.env.PUBLIC_URL || '' }),
+)
 
-app.use(cors());
-app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
-
-app.get('/api/audio/:videoId', async (req, res) => {
+const searches = new Map()
+setInterval(() => searches.clear(), 60000).unref()
+app.get('/api/search', async (req, res) => {
+  const q = String(req.query.q || '')
+    .trim()
+    .slice(0, 150)
+  if (!q || !process.env.YOUTUBE_API_KEY) return res.sendStatus(400)
+  const count = searches.get(req.ip) || 0
+  if (count >= 12) return res.sendStatus(429)
+  searches.set(req.ip, count + 1)
   try {
-    const { videoId } = req.params;
-    let filePath;
-    try {
-      filePath = await audioCache.downloadAudio(videoId);
-    } catch (err) {
-      console.error('Audio download error:', err.message);
-      // Fallback to placeholder audio
-      filePath = path.join(__dirname, 'cache', '_placeholder.mp3');
-      if (!fs.existsSync(filePath)) {
-        // Generate a simple silent MP3 placeholder
-        const silentBuffer = Buffer.alloc(1024);
-        silentBuffer.write('ID3', 0, 3, 'ascii');
-        silentBuffer[3] = 3; silentBuffer[4] = 0;
-        fs.writeFileSync(filePath, silentBuffer);
-      }
-    }
-    const stat = fs.statSync(filePath);
-    res.writeHead(200, {
-      'Content-Type': 'audio/mpeg',
-      'Content-Length': stat.size,
-      'Accept-Ranges': 'bytes',
-      'Cache-Control': 'public, max-age=86400'
-    });
-    fs.createReadStream(filePath).pipe(res);
-  } catch (err) {
-    console.error('Audio serve error:', err.message);
-    res.status(500).json({ error: 'Failed to serve audio' });
+    const params = new URLSearchParams({
+      q,
+      part: 'snippet',
+      type: 'video',
+      videoEmbeddable: 'true',
+      maxResults: 12,
+      key: process.env.YOUTUBE_API_KEY,
+    })
+    const response = await fetch('https://www.googleapis.com/youtube/v3/search?' + params, {
+      signal: AbortSignal.timeout(9000),
+    })
+    if (!response.ok) return res.sendStatus(502)
+    res.json(await response.json())
+  } catch {
+    res.sendStatus(503)
   }
-});
+})
 
-const SONG_NOTES = {
-  'dQw4w9WgXcQ': [ // Never Gonna Give You Up
-    { time: 0, note: 'D4' }, { time: 2, note: 'A4' },
-    { time: 4, note: 'B4' }, { time: 6, note: 'F#4' },
-    { time: 8, note: 'G4' }, { time: 10, note: 'D4' },
-    { time: 12, note: 'A4' }, { time: 14, note: 'B4' },
-    { time: 16, note: 'A4' }, { time: 18, note: 'G4' },
-  ]
-};
-
-app.get('/api/notes/:videoId', (req, res) => {
-  const notes = SONG_NOTES[req.params.videoId] || [];
-  res.json({ notes });
-});
-
-io.on('connection', (socket) => {
-  console.log(`Socket connected: ${socket.id}`);
-
-  socket.on('create-room', () => {
-    const roomId = roomManager.createRoom(socket.id);
-    socket.join(roomId);
-    socket.emit('room-created', { roomId, inviteLink: `${socket.handshake.headers.origin || ''}/?room=${roomId}` });
-    console.log(`Room created: ${roomId} by ${socket.id}`);
-  });
-
-  socket.on('join-room', (roomId) => {
-    const room = roomManager.joinRoom(roomId, socket.id);
+const server = createServer(app)
+const sockets = new WebSocketServer({ server, path: '/rooms', maxPayload: 16384 })
+const rooms = new Map()
+const send = (socket, data) => {
+  if (socket.readyState === 1 && socket.bufferedAmount < 65536) socket.send(JSON.stringify(data))
+}
+sockets.on('connection', (ws, req) => {
+  try {
+    if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return ws.close()
+  } catch {
+    return ws.close()
+  }
+  ws.on('error', () => ws.terminate())
+  const id = randomUUID()
+  let room,
+    events = 0
+  const limit = setInterval(() => {
+    events = 0
+  }, 1000)
+  const timeout = setTimeout(() => {
+    if (!room || (room.host !== ws && !ws.joined)) ws.close()
+  }, 10000)
+  ws.on('message', (raw) => {
+    if (++events > 50) return ws.close()
+    let msg
+    try {
+      msg = JSON.parse(raw)
+    } catch {
+      return ws.close()
+    }
+    if (!msg || typeof msg !== 'object') return ws.close()
     if (!room) {
-      socket.emit('error', 'Room not found');
-      return;
-    }
-    socket.join(roomId);
-    socket.emit('room-joined', { roomId, role: 'guest' });
-    io.to(room.host).emit('guest-joined', { guestId: socket.id });
-    console.log(`Guest ${socket.id} joined room ${roomId}`);
-  });
-
-  socket.on('set-song', ({ roomId, videoId, title, artist }) => {
-    const room = roomManager.getRoom(roomId);
-    if (room && room.host === socket.id) {
-      roomManager.setSong(roomId, { videoId, title, artist });
-      io.to(roomId).emit('song-selected', { videoId, title, artist });
-    }
-  });
-
-  socket.on('start-recording', (roomId) => {
-    const room = roomManager.getRoom(roomId);
-    if (room) {
-      io.to(roomId).emit('recording-started');
-    }
-  });
-
-  socket.on('stop-recording', (roomId) => {
-    const room = roomManager.getRoom(roomId);
-    if (room) {
-      io.to(roomId).emit('recording-stopped');
-    }
-  });
-
-  // WebRTC signaling
-  socket.on('webrtc-offer', ({ roomId, offer }) => {
-    const room = roomManager.getRoom(roomId);
-    if (room && room.host) {
-      socket.broadcast.to(room.host).emit('webrtc-offer', { offer, from: socket.id });
-    }
-  });
-
-  socket.on('webrtc-answer', ({ roomId, answer }) => {
-    const room = roomManager.getRoom(roomId);
-    if (room) {
-      // Guest sends answer, route to host
-      if (socket.id !== room.host) {
-        io.to(room.host).emit('webrtc-answer', { answer, from: socket.id });
-      } else {
-        // Host sends answer, route to guest
-        const guest = room.guests[room.guests.length - 1];
-        if (guest) io.to(guest).emit('webrtc-answer', { answer, from: socket.id });
+      if (msg.type === 'create') {
+        let code
+        do {
+          code = String(randomInt(10000000, 100000000))
+        } while (rooms.has(code))
+        room = { code, host: ws, guests: new Map() }
+        rooms.set(code, room)
+        return send(ws, { type: 'open', code })
       }
+      if (msg.type !== 'join' || !rooms.has(msg.code) || rooms.get(msg.code).guests.size >= 12)
+        return ws.close(4004)
+      room = rooms.get(msg.code)
+      room.guests.set(id, ws)
+      send(ws, { type: 'open', code: room.code })
+      return
     }
-  });
-
-  socket.on('webrtc-ice', ({ roomId, candidate }) => {
-    const room = roomManager.getRoom(roomId);
-    if (room) {
-      if (socket.id === room.host && room.guests.length > 0) {
-        io.to(room.guests[room.guests.length - 1]).emit('webrtc-ice', { candidate, from: socket.id });
-      } else {
-        io.to(room.host).emit('webrtc-ice', { candidate, from: socket.id });
-      }
+    if (room.host === ws) {
+      if (msg.type === 'state') for (const guest of room.guests.values()) send(guest, msg)
+    } else if (msg.type === 'hello' && !ws.joined) {
+      ws.joined = true
+      send(room.host, {
+        type: 'hello',
+        name: typeof msg.name === 'string' ? msg.name.slice(0, 20) : 'Ospite',
+        token: typeof msg.token === 'string' ? msg.token.slice(0, 32) : undefined,
+        id,
+      })
+    } else if (ws.joined && msg.type === 'pitch') {
+      send(room.host, { type: 'pitch', hz: Number.isFinite(msg.hz) ? msg.hz : 0, id })
+    } else if (ws.joined && msg.type === 'mic') {
+      send(room.host, { type: 'mic', enabled: msg.enabled === true, id })
     }
-  });
-
-  socket.on('disconnect', () => {
-    const result = roomManager.removeSocket(socket.id);
-    if (result) {
-      io.to(result.roomId).emit(result.role === 'host' ? 'host-disconnected' : 'guest-disconnected', { socketId: socket.id });
-      console.log(`Socket ${socket.id} removed from room ${result.roomId}`);
+  })
+  ws.on('close', () => {
+    clearInterval(limit)
+    clearTimeout(timeout)
+    if (!room) return
+    if (room.host === ws) {
+      rooms.delete(room.code)
+      for (const guest of room.guests.values()) guest.close(4001)
+    } else {
+      room.guests.delete(id)
+      send(room.host, { type: 'left', id })
     }
-  });
-});
-
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log(`Karaoke Night server running on http://localhost:${PORT}`);
-  audioCache.cleanCache();
-});
+  })
+})
+const heartbeat = setInterval(() => {
+  for (const ws of sockets.clients) {
+    if (ws.waiting) ws.terminate()
+    else {
+      ws.waiting = true
+      ws.once('pong', () => {
+        ws.waiting = false
+      })
+      ws.ping()
+    }
+  }
+}, 20000)
+heartbeat.unref()
+server.listen(process.env.PORT || 3000, () =>
+  console.log('Karaoke Night • http://localhost:' + server.address().port),
+)

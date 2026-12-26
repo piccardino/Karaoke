@@ -1,129 +1,35 @@
-# 🚀 Deploy su GitHub Pages
+# Pubblicazione
 
-## Metodo 1: GitHub Pages (Consigliato)
+Entrambe le modalità usano lo stesso index.html e gli stessi moduli in src. Evita di aprire il file HTML con un doppio clic.
 
-### Passo 1: Crea il Repository GitHub
+## GitHub Pages
 
-1. Vai su https://github.com
-2. Clicca **"New Repository"**
-3. Nome: `karaoke-night` (o quello che preferisci)
-4. **Pubblico** (richiesto per GitHub Pages gratuito)
-5. Clicca **"Create repository"**
+Pubblica la radice del branch scelto in Settings → Pages. I percorsi relativi supportano anche /Karaoke/. Il QR usa l’indirizzo della pagina corrente. Three.js, Manrope, il generatore QR e PeerJS sono caricati da jsDelivr. PeerJS usa il servizio pubblico di segnalazione e connessioni WebRTC tra dispositivi. Le reti che bloccano WebRTC o i servizi esterni possono impedire l’accesso. In quel caso usa la modalità Node.
 
-### Passo 2: Carica i File
+I link video funzionano senza chiave. Senza una chiave, la ricerca per titolo apre una finestra con il collegamento ai risultati di YouTube e un campo per il link scelto. Per avere i risultati dentro l’app puoi inserire una tua chiave in Impostazioni. Per una chiave condivisa preferisci Node.
 
-#### Opzione A: Da interfaccia web
-1. Clicca **"uploading an existing file"**
-2. Trascina TUTTI i file della cartella Karaoke:
-   - `index.html`
-   - `styles.css`
-   - `app.js`
-   - `visualizer.js`
-   - `config.js`
-   - `README.md`
-3. Clicca **"Commit changes"**
+## Node con HTTPS
 
-#### Opzione B: Da terminale
-```bash
-cd c:\Coding\Karaoke
+Avvia una singola istanza di Node. Il server usa WebSocket su /rooms e mantiene le stanze in memoria. Il riavvio chiude le stanze. Servi la radice del dominio e inoltra al processo Node le richieste HTTP e gli upgrade WebSocket, mantenendo l’header Host originale. Usa un certificato HTTPS valido per i microfoni. Non impostare PUBLIC_URL sull’indirizzo di GitHub Pages se stai usando stanze Node.
 
-# Inizializza git (se non l'hai già fatto)
-git init
+| Variabile | Uso |
+| --- | --- |
+| PORT | Porta HTTP interna, predefinita 3000 |
+| PUBLIC_URL | Facoltativa. URL HTTPS pubblico della stessa istanza da usare negli inviti se l’host apre localhost |
+| YOUTUBE_API_KEY | Facoltativa. Abilita la ricerca tramite server con YouTube Data API v3 |
 
-# Aggiungi tutti i file
-git add .
+Esempio PowerShell per una sessione locale con un proxy HTTPS già attivo
 
-# Primo commit
-git commit -m "Initial commit: Karaoke Night app"
-
-# Aggiungi il remote (sostituisci TUO_USERNAME)
-git remote add origin https://github.com/TUO_USERNAME/karaoke-night.git
-
-# Push su main branch
-git branch -M main
-git push -u origin main
+```powershell
+$env:PUBLIC_URL = 'https://karaoke.example.org/'
+npm ci
+npm start
 ```
 
-### Passo 3: Attiva GitHub Pages
+Con localhost sul telefono si raggiunge il telefono stesso. Un indirizzo LAN in HTTP può caricare la pagina ma il browser blocca il microfono. Se il QR punta al computer sbagliato, apri prima il sito HTTPS sullo schermo principale.
 
-1. Vai nel repository su GitHub
-2. Clicca **"Settings"** (in alto a destra)
-3. Nella sidebar sinistra, clicca **"Pages"**
-4. Sotto **"Source"**, seleziona:
-   - Branch: **main**
-   - Folder: **/ (root)**
-5. Clicca **"Save"**
+## Chiavi e quote
 
-### Passo 4: Accedi alla Tua App!
+Revoca le vecchie chiavi rese pubbliche, comprese quelle nelle revisioni Git precedenti. Genera una nuova chiave dal progetto con YouTube Data API v3 abilitata. Limita la chiave alla sola API e, quando applicabile, all’IP di uscita del server. Per la chiave usata direttamente nel browser imposta restrizioni sui referrer del sito. Evita di aggiungere credenziali alla repository. Il server non espone il valore della chiave nella configurazione inviata al client.
 
-Dopo 1-2 minuti, la tua app sarà disponibile a:
-
-```
-https://TUO_USERNAME.github.io/karaoke-night/
-```
-
-Troverai il link esatto nella pagina Settings → Pages!
-
----
-
-## Metodo 2: Netlify (Alternativa Veloce)
-
-1. Vai su https://app.netlify.com/drop
-2. Trascina la cartella `Karaoke` nella pagina
-3. Fatto! Ti dà un link pubblico immediatamente
-
----
-
-## ⚠️ Importante: API Key YouTube
-
-**Se hai inserito la tua API key in `config.js`**, questa sarà **PUBBLICA** su GitHub!
-
-### Prima di pubblicare, proteggi la tua API key:
-
-1. **Vai su Google Cloud Console**: https://console.cloud.google.com/
-2. **Seleziona il tuo progetto**
-3. **API & Services → Credentials**
-4. **Modifica la tua API Key**
-5. **Aggiungi restrizioni HTTP**:
-   - "HTTP referrers (websites)"
-   - Aggiungi solo il tuo dominio:
-     ```
-     https://TUO_USERNAME.github.io/karaoke-night/*
-     ```
-6. **Salva**
-
-Così la tua API key funzionerà SOLO dal tuo sito GitHub Pages e nessuno potrà usarla altrove!
-
----
-
-## ✅ Funzionerà Su:
-
-- ✅ Desktop browser (Chrome, Firefox, Edge, Safari)
-- ✅ Telefono (Android/iOS)
-- ✅ Tablet
-- ✅ Qualsiasi dispositivo con browser e internet
-
----
-
-## 🔧 Risoluzione Problemi
-
-### "Non carica nulla"
-- Controlla che tutti i file siano nel repository
-- Verifica che GitHub Pages sia attivo (Settings → Pages)
-- Aspetta 2-3 minuti dopo il deploy
-
-### "YouTube player non funziona"
-- Assicurati di aver abilitato **YouTube Data API v3** su Google Cloud
-- Controlla che l'API key abbia le restrizioni HTTP corrette
-- Apri la console del browser (F12) per vedere errori
-
-### "Le lyrics non si trovano"
-- L'API Lyrics.ovh a volte ha limiti di rate
-- Prova canzoni famose in inglese
-- L'app ha già fallback multipli (Vagalume, LrcLib)
-
----
-
-## 🎵 Enjoy!
-
-Ora puoi condividere il link con chiunque e cantare karaoke da qualsiasi dispositivo! 🎤✨
+L’endpoint di ricerca limita le richieste per IP a 12 al minuto. Con un proxy condiviso il limite può applicarsi a tutti i client del proxy. Per un evento pubblico imposta anche quote e limiti sul servizio di hosting. Consulta le [regole per i client YouTube](https://developers.google.com/youtube/terms/developer-policies).

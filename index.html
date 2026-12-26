@@ -1,116 +1,175 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Karaoke Night 🎤</title>
-    <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-    <div id="three-container"></div>
-
-    <div id="app-container">
-        <header>
-            <h1>🎤 Karaoke Night</h1>
-            <div id="room-indicator" class="hidden"></div>
-        </header>
-
-        <div id="room-section">
-            <div id="room-controls">
-                <button id="btn-create-room" class="room-btn primary">➕ Crea Stanza</button>
-                <div id="join-room-wrapper">
-                    <input type="text" id="room-input" placeholder="ID stanza..." maxlength="20">
-                    <button id="btn-join-room" class="room-btn">🔗 Unisciti</button>
-                </div>
-            </div>
-            <div id="invite-display" class="hidden">
-                <p>📨 Link invito: <span id="invite-link"></span></p>
-                <button id="btn-copy-link">📋 Copia</button>
-                <p id="guest-status">In attesa di connessione...</p>
-            </div>
+<!doctype html>
+<html lang="it" data-mode="static">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c0914" />
+    <title>Karaoke Night</title>
+    <link rel="icon" href="src/logo.svg" />
+    <style>
+      @font-face {
+        font-family: Manrope;
+        font-weight: 200 800;
+        font-display: swap;
+        src: url('https://cdn.jsdelivr.net/npm/@fontsource-variable/manrope@5.3.2/files/manrope-latin-wght-normal.woff2')
+          format('woff2');
+      }
+    </style>
+    <link rel="stylesheet" href="src/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <button class="brand" data-action="home">
+          <img src="src/logo.svg" alt="" />Karaoke<span>Night</span>
+        </button>
+        <nav>
+          <button class="active" data-action="home" data-icon="home">Home</button>
+          <button data-action="queue" data-icon="list">Scaletta <b id="count" hidden></b></button>
+          <button data-action="favorites" data-icon="heart">Preferiti</button>
+        </nav>
+        <div class="row end">
+          <button class="outline" id="joinBtn" data-action="join" data-icon="enter">Unisciti</button>
+          <button class="icon" data-action="settings" data-icon="settings" aria-label="Impostazioni"></button>
         </div>
-
-        <div id="search-container">
-            <input type="text" id="search-input" placeholder="Cerca una canzone su YouTube...">
-            <label id="karaoke-toggle" class="toggle-switch">
-                <input type="checkbox" id="karaoke-mode">
-                <span class="toggle-slider">+Karaoke</span>
-            </label>
-            <button id="search-button">Cerca</button>
+      </div>
+    </header>
+    <main>
+      <section id="home">
+        <div class="hero">
+          <canvas aria-hidden="true" id="ribbons"></canvas>
+          <div aria-hidden="true" id="art">
+            <div class="fallbackMic"><i></i></div>
+          </div>
+          <div class="wrap lead">
+            <div class="eyebrow">
+              <span class="meter"><i></i><i></i><i></i><i></i><i></i></span> Karaoke online
+            </div>
+            <h1>Il palco è <em>tuo.</em></h1>
+            <p>Trova una canzone, collega gli amici e inizia a cantare.</p>
+            <form id="search">
+              <span class="yt" data-icon="youtube"></span>
+              <input
+                id="query"
+                type="search"
+                aria-label="Cerca su YouTube o incolla un link"
+                placeholder="Cerca su YouTube o incolla un link"
+                required
+                maxlength="200"
+              />
+              <button class="primary" data-icon="search" aria-label="Cerca"><span>Cerca</span></button>
+            </form>
+            <label class="toggle"
+              ><input id="bases" type="checkbox" checked /><span></span>Solo basi karaoke</label
+            >
+          </div>
         </div>
-
-        <div id="results-container" class="hidden"></div>
-
-        <div id="player-container" class="hidden">
-            <div id="player-header">
-                <div id="now-playing">
-                    <h2 id="song-title" style="cursor: pointer;" title="Torna alla home"></h2>
-                    <p id="song-artist"></p>
-                </div>
-                <button id="btn-toggle-player" title="Mostra/Nascondi Player">🎬</button>
-            </div>
-            <div id="player-content">
-                <div id="video-player"></div>
-                <div id="controls">
-                    <button id="btn-play">▶ Play</button>
-                    <button id="btn-pause">⏸ Pausa</button>
-                    <button id="btn-stop">⏹ Stop</button>
-                </div>
-                <div id="audio-controls">
-                    <div class="eq-control">
-                        <label>🎤 Volume YouTube</label>
-                        <input type="range" id="youtube-volume" min="0" max="100" value="100">
-                        <span id="youtube-value">100%</span>
-                    </div>
-                    <button id="btn-mic" class="karaoke-eq-btn" title="Microfono per visualizzazioni">🎙️ Abilita Mic</button>
-                </div>
-            </div>
+        <div class="wrap shortcuts">
+          <h2>Accesso rapido</h2>
+          <div class="cards">
+            <button data-action="room">
+              <span class="tile" data-icon="qr"></span
+              ><span
+                ><strong id="roomTitle">Crea stanza</strong
+                ><small id="roomNote">Collega i telefoni con il QR</small></span
+              ><i data-icon="arrow"></i>
+            </button>
+            <button data-action="upload">
+              <span class="tile" data-icon="folder"></span
+              ><span><strong>Carica brano</strong><small>Usa un file dal dispositivo</small></span
+              ><i data-icon="arrow"></i>
+            </button>
+            <button data-action="mic">
+              <span class="tile" data-icon="mic"></span
+              ><span><strong>Prova microfono</strong><small>Controlla voce e intonazione</small></span
+              ><i data-icon="arrow"></i>
+            </button>
+          </div>
         </div>
-
-        <div id="scoring-container" class="hidden">
-            <h3>🎯 Punteggio</h3>
-            <div id="score-display">
-                <span id="score-value">0</span><span id="score-total"> / 100</span>
-            </div>
-            <div id="pitch-indicator">🎵 In ascolto...</div>
-            <div id="score-history"></div>
-            <div id="speech-section">
-                <div id="speech-text">🗣️ In attesa...</div>
-                <div id="text-accuracy-wrapper">
-                    <span>📝 Testo:</span>
-                    <div id="text-accuracy-bar-container">
-                        <div id="text-accuracy-bar"></div>
-                    </div>
-                    <span id="text-accuracy">0%</span>
-                </div>
-            </div>
+      </section>
+      <section id="player" class="wrap page" hidden>
+        <div class="row spread">
+          <button data-action="home" data-icon="back">Home</button>
+          <div class="row">
+            <button id="like" class="icon" data-icon="heart" aria-label="Preferiti"></button>
+            <button data-action="room" class="outline" data-icon="qr" id="liveRoom">Stanza</button>
+          </div>
         </div>
-
-        <div id="lyrics-container" class="hidden">
-            <div id="lyrics-header">
-                <h3>🎵 Testi</h3>
-                <button id="btn-search-original" title="Cerca canzone originale su YouTube">🔍 Originale</button>
+        <h2 id="track"></h2>
+        <div class="stage">
+          <div class="deck">
+            <div id="video" hidden></div>
+            <div id="record" hidden>
+              <div class="vinyl"><img src="src/logo.svg" alt="" /></div>
             </div>
-            <div id="lyrics-display"></div>
+            <div class="timeline">
+              <span id="elapsed">0:00</span
+              ><input
+                id="seek"
+                aria-label="Posizione"
+                type="range"
+                min="0"
+                max="1"
+                step=".1"
+                value="0"
+              /><span id="duration">0:00</span>
+            </div>
+            <div class="row transport">
+              <button id="restart" class="icon" data-icon="restart" aria-label="Ricomincia"></button>
+              <button id="play" class="primary icon" data-icon="play" aria-label="Riproduci"></button>
+              <button
+                id="finish"
+                class="icon"
+                data-icon="stop"
+                aria-label="Termina e mostra punteggio"
+                title="Termina e mostra punteggio"
+              ></button>
+            </div>
+            <label class="slider"
+              ><span data-icon="volume">Volume</span><input id="volume" type="range" value="85"
+            /></label>
+            <div id="voiceRow" hidden>
+              <label class="slider"
+                ><span data-icon="mic" id="vLabel">Voce</span
+                ><input id="voice" type="range" value="100" /></label
+              ><small id="voiceNote"></small>
+            </div>
+            <button id="findBase" hidden data-icon="youtube">Cerca versione karaoke</button>
+          </div>
+          <div class="lyrics panel">
+            <div class="row spread">
+              <strong data-icon="lyrics">Testo</strong
+              ><button data-action="lyrics" data-icon="sliders" class="outline">Sincronizza</button>
+            </div>
+            <div class="lines" id="lines"></div>
+            <small id="status" role="status"></small>
+          </div>
         </div>
-    </div>
-
-    <div id="phone-ui" class="hidden">
-        <h2>🎤 Canta!</h2>
-        <button id="btn-start-singing">🎤 Inizia a Cantare</button>
-        <p id="phone-status">Connesso! In attesa che l'host selezioni una canzone...</p>
-    </div>
-
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
-    <script src="visualizer.js"></script>
-    <script src="config.js"></script>
-    <script src="pitchy.js"></script>
-    <script src="app.js"></script>
-    <script>
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('sw.js').catch(() => {});
-        }
-    </script>
-</body>
+        <div class="row spread players">
+          <button class="outline" data-action="toggleMic" data-icon="mic">Attiva microfono</button>
+          <div class="row" id="scores"></div>
+          <button class="primary" data-action="finish" data-icon="flag">Termina</button>
+        </div>
+      </section>
+      <section id="phone" class="wrap page" hidden>
+        <small id="codeLabel" class="eyebrow"></small>
+        <h2 id="phoneTitle">In attesa del brano</h2>
+        <div id="phoneLines" class="lines"></div>
+        <button class="primary" data-action="toggleMic" data-icon="mic">Attiva microfono</button>
+        <p class="reading"></p>
+        <div id="phoneScores"></div>
+        <small>Il microfono invia solo l’altezza della voce. Tieni lo schermo acceso.</small>
+        <button data-action="leave" data-icon="exit">Esci dalla stanza</button>
+      </section>
+    </main>
+    <dialog id="dialog" aria-labelledby="modalTitle">
+      <div class="row spread">
+        <h2 id="modalTitle"></h2>
+        <button class="icon" data-icon="close" data-action="close" aria-label="Chiudi"></button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <script type="module" src="src/app.js"></script>
+  </body>
 </html>
