@@ -1,0 +1,23 @@
+{
+  "name": "karaoke-night-search",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": {
+    "SITE_ORIGIN": "https://piccardino.github.io"
+  },
+  "ratelimits": [
+    {
+      "name": "PER_CLIENT",
+      "namespace_id": "1207966277",
+      "simple": { "limit": 6, "period": 60 }
+    },
+    {
+      "name": "PER_LOCATION",
+      "namespace_id": "1207966278",
+      "simple": { "limit": 24, "period": 60 }
+    }
+  ]
+}

@@ -41,6 +41,6 @@ Il risultato moltiplica la precisione media per la radice della frazione di camp
 ## Dati e servizi
 
 - L’analisi del microfono avviene nel dispositivo. Durante il canto vengono inviati i valori di frequenza. I partecipanti ricevono titolo, righe sincronizzate correnti, nomi e risultati. I file e le registrazioni vocali non vengono inviati al server.
-- I preferiti YouTube e la preferenza di movimento rimangono nel browser. La scaletta è temporanea. La chiave inserita da Impostazioni è salvata in sessionStorage.
+- I preferiti YouTube e la preferenza di movimento rimangono nel browser. La scaletta è temporanea. La ricerca integrata usa un Worker Cloudflare o il server Node. La chiave rimane sul server. La configurazione è descritta in [DEPLOY.md](DEPLOY.md).
 - Per i video la ricerca del testo interroga LRCLIB automaticamente. Per file locali la richiesta parte solo su scelta dell’utente. Il confronto usa titolo, artista, qualità delle temporizzazioni e distanza dalla durata del player, quando nota. Alcuni video con intro, live o montaggi richiedono un LRC dedicato.
 - Riferimenti tecnici consultati per il confronto dei metadati [Metrolist, provider LRCLIB](https://github.com/MetrolistGroup/Metrolist/blob/main/shared/src/commonMain/kotlin/com/metrolist/shared/api/lyrics/LrcLibLyricsProvider.kt) e [LRCLIB](https://lrclib.net/docs).

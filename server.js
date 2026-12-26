@@ -1,3 +1,4 @@
+import { readQuery, searchYouTube } from './worker/youtube.js'
 import express from 'express'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -23,27 +24,17 @@ app.get('/api/config', (_, res) =>
 const searches = new Map()
 setInterval(() => searches.clear(), 60000).unref()
 app.get('/api/search', async (req, res) => {
-  const q = String(req.query.q || '')
-    .trim()
-    .slice(0, 150)
-  if (!q || !process.env.YOUTUBE_API_KEY) return res.sendStatus(400)
+  res.set('Cache-Control', 'no-store')
+  const q = readQuery(new URL(req.originalUrl, 'http://localhost').searchParams)
+  if (!q) return res.sendStatus(400)
+  if (!process.env.YOUTUBE_API_KEY) return res.sendStatus(503)
   const count = searches.get(req.ip) || 0
   if (count >= 12) return res.sendStatus(429)
   searches.set(req.ip, count + 1)
   try {
-    const params = new URLSearchParams({
-      q,
-      part: 'snippet',
-      type: 'video',
-      videoEmbeddable: 'true',
-      maxResults: 12,
-      key: process.env.YOUTUBE_API_KEY,
-    })
-    const response = await fetch('https://www.googleapis.com/youtube/v3/search?' + params, {
-      signal: AbortSignal.timeout(9000),
-    })
-    if (!response.ok) return res.sendStatus(502)
-    res.json(await response.json())
+    const { status, items } = await searchYouTube(q, process.env.YOUTUBE_API_KEY)
+    if (status !== 200) return res.sendStatus(status)
+    res.json({ items })
   } catch {
     res.sendStatus(503)
   }
