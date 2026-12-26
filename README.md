@@ -1,155 +1,44 @@
-# 🎤 Karaoke Night - Web App
+# Karaoke Night
 
-A beautiful, dynamic karaoke web app powered by Three.js visualizations and YouTube integration.
+Karaoke in italiano per browser. Apri una stanza sullo schermo principale, collega i telefoni tramite QR e usa il microfono di ciascun dispositivo per il punteggio. Il player riproduce l’audio sullo schermo principale. Il telefono mostra il testo e analizza la voce senza amplificarla.
 
-## Features
+## Avvio rapido
 
-✨ **Stunning 3D Visualizations**
-- Dynamic particle systems with additive blending
-- Real-time wave animations that react to music
-- Beautiful color palette with neon glow effects
+Con Node.js 20 o successivo esegui nella cartella del progetto
 
-🎵 **YouTube Integration**
-- Search for any song on YouTube
-- Embedded video player with full controls
-- Seamless playback experience
-
-🎶 **Karaoke Experience**
-- Lyrics display with animated highlighting
-- Now playing information
-- Simple playback controls
-
-## Quick Start
-
-### Option 1: Demo Mode (No Setup Required)
-
-The app works out of the box in **demo mode** with sample data:
-
-1. Open `index.html` in your browser
-2. Search for songs (will show demo results)
-3. Click on a song to start singing!
-
-### Option 2: Full YouTube Integration
-
-To enable real YouTube search:
-
-1. **Get a YouTube Data API Key:**
-   - Go to [Google Cloud Console](https://console.cloud.google.com/)
-   - Create a new project (or select existing)
-   - Enable **YouTube Data API v3**
-   - Create credentials → API Key
-   - Copy your API key
-
-2. **Configure the app:**
-   - Open `config.js`
-   - Replace `YOUR_API_KEY_HERE` with your actual API key:
-     ```javascript
-     const YOUTUBE_API_KEY = 'your-actual-api-key-here';
-     ```
-
-3. **Open `index.html`** in your browser and search for real songs!
-
-## File Structure
-
-```
-Karaoke/
-├── index.html          # Main HTML structure
-├── styles.css          # Modern dark theme styling
-├── app.js              # Main application logic
-├── visualizer.js       # Three.js 3D visualizations
-├── config.js           # YouTube API configuration
-└── README.md           # This file
+```sh
+npm ci
+npm test
+npm start
 ```
 
-## How to Use
+Apri [localhost sulla porta 3000](http://localhost:3000). Per i telefoni usa un indirizzo HTTPS raggiungibile da tutti. Le opzioni per server e GitHub Pages sono in [DEPLOY.md](DEPLOY.md).
 
-1. **Search for Songs**
-   - Type a song name in the search bar
-   - Press Enter or click Search
-   - Browse through the results
+## Una serata in quattro passaggi
 
-2. **Play a Song**
-   - Click on any search result
-   - The video player will appear
-   - Use Play/Pause/Stop controls
+1. Premi **Crea stanza** e mostra il QR. In alternativa usa **Unisciti** e il codice a otto cifre. La stanza ammette fino a 12 ospiti. Condividi il codice solo con i partecipanti.
+2. Ogni ospite sceglie un nome e tocca **Attiva microfono**. Mantieni aperte le pagine e lo schermo acceso. Per provare da solo puoi attivare il microfono direttamente nel player.
+3. Incolla un link YouTube o apri **Carica brano**. Usa **Sincronizza** per correggere titolo e artista, cercare su LRCLIB o importare un LRC. Il tasto + anticipa le righe di 250 ms, il tasto − le ritarda. Se manca un testo temporizzato, il testo semplice si legge a scorrimento solo sull’host.
+4. Avvia il brano. Il risultato compare alla fine o con **Termina**. I microfoni si spengono al termine. Riattivali per un altro giro. La stanza resta aperta finché l’host la chiude o si disconnette.
 
-3. **Enjoy the Visuals**
-   - Background animations run automatically
-   - Visualizations react to music playback
-   - Lyrics highlight in sync with music
+## Audio e valutazione
 
-## Technologies Used
+| Sorgente | Controllo voce | Punteggio |
+| --- | --- | --- |
+| YouTube | Volume del player ufficiale e ricerca di versioni karaoke | Canto libero |
+| File stereo | Attenuazione approssimata del centro nella banda vocale. Può ridurre anche alcuni strumenti | Canto libero |
+| File mono | Volume generale | Canto libero |
+| Base strumentale e voce isolata | Volume indipendente della voce, anche a zero | Confronto con la voce guida |
 
-- **Three.js** - 3D particle systems and wave animations
-- **YouTube IFrame API** - Video playback control
-- **YouTube Data API v3** - Song search functionality
-- **Vanilla JavaScript** - No frameworks, pure performance
-- **CSS3** - Modern gradients, animations, and glassmorphism
+Per il confronto carica due file locali già allineati allo stesso istante iniziale. La voce guida deve essere monofonica, preferibilmente pulita e senza cori. L’analisi usa il primo canale. Il limite complessivo è 125 MB e il browser decodifica l’audio in memoria. Chiudendo il player vengono rilasciati i riferimenti ai file. YouTube rimane nel player ufficiale, senza download, estrazione o cache dell’audio.
 
-## Customization
+Ogni 100 ms il rilevatore YIN cerca una frequenza nel segnale del microfono. Con la guida il voto considera la distanza dalla nota di riferimento, accetta altre ottave e ignora le pause della guida. Due semitoni di errore azzerano il credito del singolo campione. In canto libero misura la stabilità tra campioni consecutivi e, se possibile, esclude pause indicate nel testo. In questo caso una nota fissa può ottenere un voto elevato. Il voto non certifica la melodia, il ritmo o le parole cantate.
 
-### Change Visualizer Settings
+Il risultato moltiplica la precisione media per la radice della frazione di campioni con voce. Servono almeno 15 campioni sonori. Rientro dalle casse, rumore, latenza e cambi di registro possono alterare la valutazione. Prova con il telefono vicino alla bocca, a distanza dalle casse.
 
-Edit `visualizer.js` to adjust:
-- `particleCount` - Number of particles (default: 1500)
-- `colorPalette` - Change the color scheme
-- Wave mesh resolution and position
+## Dati e servizi
 
-### Change Theme Colors
-
-Edit CSS variables in `styles.css`:
-```css
-:root {
-    --primary: #8338ec;
-    --secondary: #ff006e;
-    --accent: #3a86ff;
-    --highlight: #ffbe0b;
-}
-```
-
-## Lyrics Integration ✅
-
-The app now includes **real lyrics fetching** using the free **Lyrics.ovh API**:
-
-- **No API key needed** - Works out of the box!
-- **Automatic search** - Fetches lyrics when you select a song
-- **Multiple strategies** - Tries different combinations of artist/title
-- **Animated highlighting** - Lines highlight as you sing along
-- **Graceful fallback** - Shows demo lyrics if not found
-
-### How It Works
-
-1. When you select a song, the app calls `https://api.lyrics.ovh/v1/:artist/:title`
-2. It tries multiple search strategies:
-   - Artist + clean title
-   - Just the song title
-   - Full song name
-3. If found, displays the real lyrics with highlighting
-4. If not found, shows a placeholder with the song name
-
-## Browser Support
-
-- Chrome (recommended)
-- Firefox
-- Safari
-- Edge
-
-## Notes
-
-- The app works in demo mode without any API keys
-- YouTube videos require an internet connection
-- Three.js is loaded from CDN (no installation needed)
-- For local development, you can use any static file server:
-  ```bash
-  python -m http.server 8000
-  # or
-  npx serve
-  ```
-
-## License
-
-MIT - Feel free to use and modify!
-
-## Enjoy Karaoke Night! 🎤✨
-
-Happy singing! 🎵
+- L’analisi del microfono avviene nel dispositivo. Durante il canto vengono inviati i valori di frequenza. I partecipanti ricevono titolo, righe sincronizzate correnti, nomi e risultati. I file e le registrazioni vocali non vengono inviati al server.
+- I preferiti YouTube e la preferenza di movimento rimangono nel browser. La scaletta è temporanea. La chiave inserita da Impostazioni è salvata in sessionStorage.
+- Per i video la ricerca del testo interroga LRCLIB automaticamente. Per file locali la richiesta parte solo su scelta dell’utente. Il confronto usa titolo, artista, qualità delle temporizzazioni e distanza dalla durata del player, quando nota. Alcuni video con intro, live o montaggi richiedono un LRC dedicato.
+- Riferimenti tecnici consultati per il confronto dei metadati [Metrolist, provider LRCLIB](https://github.com/MetrolistGroup/Metrolist/blob/main/shared/src/commonMain/kotlin/com/metrolist/shared/api/lyrics/LrcLibLyricsProvider.kt) e [LRCLIB](https://lrclib.net/docs).
