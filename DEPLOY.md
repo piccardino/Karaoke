@@ -15,7 +15,7 @@ Il browser invia il titolo al Worker. Il Worker usa il segreto `YOUTUBE_API_KEY`
 1. Abilita la YouTube Data API v3 nel progetto Google Cloud e crea una nuova chiave limitata a questa API. Le restrizioni per referrer del browser non sono adatte a richieste inviate dal Worker. Imposta limiti e avvisi per la quota nel progetto Google.
 2. Dalla radice della repository, con Node 22 o successivo, esegui i comandi sotto. Scegli l’account corretto. Per un primo deploy verifica che il nome `karaoke-night-search` sia libero. Se il profilo non ha ancora un sottodominio workers.dev, registralo sul pannello Cloudflare.
 3. Incolla la chiave soltanto nel prompt riservato di Wrangler oppure in Workers & Pages → karaoke-night-search → Settings → Variables and Secrets come tipo **Secret**. Senza segreto la ricerca risponde con HTTP 503.
-4. Copia l’origine pubblica restituita dal deploy in `src/search-config.js` come valore di `workerOrigin`. Usa il formato `https://karaoke-night-search.<sottodominio>.workers.dev`, senza percorso né barra finale. Pubblica questa configurazione su GitHub Pages.
+4. Per questa istanza di Karaoke l’indirizzo pubblico è già configurato. Per un altro account copia l’origine pubblica restituita dal deploy in `src/search-config.js` come valore di `workerOrigin`. Usa il formato `https://karaoke-night-search.<sottodominio>.workers.dev`, senza percorso né barra finale. Pubblica questa configurazione su GitHub Pages.
 
 ```sh
 npx wrangler@4.177.0 login
