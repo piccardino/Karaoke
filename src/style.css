@@ -1008,3 +1008,8 @@ input[type='range'] {
 .notice {
   overflow-wrap: anywhere;
 }
+.lines mark {
+  color: #ff9add;
+  background: none;
+  text-shadow: 0 0 18px #f853bd55;
+}

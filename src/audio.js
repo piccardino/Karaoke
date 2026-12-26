@@ -6,28 +6,36 @@ function wake() {
   context.resume()
   return context
 }
-export async function microphone() {
+export async function microphone(onEnded) {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
     throw Error('Per il microfono apri la pagina in HTTPS o su localhost.')
   const ctx = wake()
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
   })
-  const input = ctx.createMediaStreamSource(stream)
-  const analyser = ctx.createAnalyser()
-  analyser.fftSize = ctx.sampleRate > 64000 ? 4096 : 2048
-  const data = new Float32Array(analyser.fftSize)
-  input.connect(analyser)
-  return {
-    read() {
-      if (!stream.getAudioTracks()[0]?.enabled || !stream.active) return 0
-      analyser.getFloatTimeDomainData(data)
-      return pitch(data, ctx.sampleRate)
-    },
-    close() {
-      stream.getTracks().forEach((track) => track.stop())
-      input.disconnect()
-    },
+  const track = stream.getAudioTracks()[0]
+  track.addEventListener('ended', onEnded, { once: true })
+  try {
+    const input = ctx.createMediaStreamSource(stream)
+    const analyser = ctx.createAnalyser()
+    analyser.fftSize = ctx.sampleRate > 64000 ? 4096 : 2048
+    const data = new Float32Array(analyser.fftSize)
+    input.connect(analyser)
+    return {
+      read() {
+        if (!stream.getAudioTracks()[0]?.enabled || !stream.active) return 0
+        analyser.getFloatTimeDomainData(data)
+        return pitch(data, ctx.sampleRate)
+      },
+      close() {
+        track.removeEventListener('ended', onEnded)
+        stream.getTracks().forEach((track) => track.stop())
+        input.disconnect()
+      },
+    }
+  } catch (error) {
+    stream.getTracks().forEach((track) => track.stop())
+    throw error
   }
 }
 
@@ -104,7 +112,8 @@ export async function localPlayer(file, guide, onEnd) {
       const resume = sources.length
       pause()
       position = Math.max(0, Math.min(t, mix.duration))
-      if (resume) play()
+      if (resume && position === mix.duration) onEnd()
+      else if (resume) play()
     },
     volume: (value) => gain.gain.setTargetAtTime(value, ctx.currentTime, 0.01),
     voice: (value) => amount.gain.setTargetAtTime(vocal ? value : value - 1, ctx.currentTime, 0.01),

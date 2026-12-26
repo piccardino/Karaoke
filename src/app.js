@@ -2,8 +2,9 @@ import { icons, icon } from './icons.js'
 import { motion, setMotion, react } from './visualizer.js'
 import { config, connect, makeQR } from './room.js'
 import { microphone, localPlayer } from './audio.js'
-import { Score, note } from './pitch.js'
-import { metadata, parseLRC, lookup, lineAt } from './lyrics.js'
+import { note } from './pitch.js'
+import { Session } from './session.js'
+import { metadata, parseLRC, lookup, lineAt, wordAt } from './lyrics.js'
 import { videoId, search, embed } from './youtube.js'
 icons()
 
@@ -65,7 +66,48 @@ function page(id) {
   window.scrollTo(0, 0)
 }
 
-let guestPlaying = false
+let guestPlaying = false,
+  guestTrack = '',
+  micToken = 0,
+  wakeLock,
+  requestingLock = false
+// A per-tab token lets a phone recover its own score in the same round.
+const guestToken = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+  n.toString(16).padStart(2, '0'),
+).join('')
+
+function needsScreen() {
+  return (
+    document.visibilityState === 'visible' &&
+    !!(mic || guestPlaying || (player && !finished && player.playing()))
+  )
+}
+async function keepScreen() {
+  if (!needsScreen()) {
+    await wakeLock?.release().catch(() => {})
+    return
+  }
+  if (!navigator.wakeLock || wakeLock || requestingLock) return
+  requestingLock = true
+  try {
+    const lock = await navigator.wakeLock.request('screen')
+    wakeLock = lock
+    lock.addEventListener(
+      'release',
+      () => {
+        if (wakeLock === lock) wakeLock = null
+      },
+      { once: true },
+    )
+    if (!needsScreen()) await lock.release()
+  } catch {
+    /* Screen lock is optional and may be denied in battery saver. */
+  } finally {
+    requestingLock = false
+  }
+}
+document.addEventListener('visibilitychange', keepScreen)
+
 let player,
   track,
   session,
@@ -82,7 +124,8 @@ let lines = [],
   lyricKey,
   previousPlaying,
   elapsedTicks = 0
-const singers = new Map(),
+const round = new Session()
+const singers = round.singers,
   queue = []
 let favorites = []
 try {
@@ -182,13 +225,15 @@ async function find(q) {
     problem = true
   }
   if (!dialog.open || version !== modalVersion) return
-  if (items) return collection('Risultati YouTube', items)
+  if (items?.length) return collection('Risultati YouTube', items)
   modal(
     'Cerca su YouTube',
     '<p>' +
-      (problem
-        ? 'Ricerca integrata non disponibile.'
-        : 'Per la ricerca integrata serve una chiave YouTube Data API.') +
+      (items
+        ? 'Nessun video riproducibile trovato.'
+        : problem
+          ? 'Ricerca integrata non disponibile.'
+          : 'Per la ricerca integrata serve una chiave YouTube Data API.') +
       ' Puoi cercare il brano su YouTube e incollare qui il link.</p>' +
       '<a class="primary" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=' +
       encodeURIComponent(query) +
@@ -226,10 +271,18 @@ async function settings() {
   )
   $('animations').onchange = (e) => setMotion(e.target.checked)
   if (!available) {
-    $('key').value = sessionStorage.ytKey || ''
+    try {
+      $('key').value = sessionStorage.ytKey || ''
+    } catch {
+      notice('Il browser blocca il salvataggio della chiave.')
+    }
     $('keys').onsubmit = (e) => {
       e.preventDefault()
-      sessionStorage.ytKey = $('key').value.trim()
+      try {
+        sessionStorage.ytKey = $('key').value.trim()
+      } catch {
+        return notice('Il browser blocca il salvataggio della chiave.')
+      }
       dialog.close()
     }
   }
@@ -259,19 +312,21 @@ function resetTrack() {
   lyricsRequest?.abort()
   player?.destroy()
   player = track = null
+  keepScreen()
   $('video').replaceChildren()
   lines = []
   shift = 0
   plain = ''
   lyricKey = previousPlaying = undefined
   finished = false
-  for (const singer of singers.values()) singer.score = new Score()
+  round.reset()
   $('scores').replaceChildren()
   $('lines').replaceChildren()
   $('status').textContent = ''
   $('seek').value = 0
   $('duration').textContent = $('elapsed').textContent = '0:00'
   $('play').disabled = true
+  $('seek').disabled = true
   $('play').innerHTML = icon('play')
   $('voiceRow').hidden = $('findBase').hidden = true
   $('record').classList.remove('playing')
@@ -306,6 +361,7 @@ async function select(song) {
     return
   }
   $('play').disabled = false
+  $('seek').disabled = false
   $('track').textContent = song.title
   song.meta = metadata(song.title, song.artist)
   $('findBase').hidden = !song.id
@@ -344,7 +400,7 @@ $('restart').onclick = () => {
 $('finish').onclick = finish
 function replay() {
   finished = false
-  for (const s of singers.values()) s.score = new Score()
+  round.reset()
   player.seek(0)
   player.play()
   dialog.close()
@@ -372,7 +428,10 @@ async function readText(file) {
   track.manual = true
   try {
     const raw = await file.text()
-    if (!signal.aborted) updateText({ lines: parseLRC(raw), plain: raw })
+    if (!signal.aborted) {
+      if (raw.trim()) updateText({ lines: parseLRC(raw), plain: raw })
+      else $('status').textContent = 'Il file di testo è vuoto.'
+    }
   } catch {
     if (!signal.aborted) notice('Errore di lettura del testo.')
   }
@@ -385,9 +444,12 @@ async function loadText() {
   try {
     track.durationKnown = !!player.duration()
     const data = await lookup(track.meta.title, track.meta.artist, player.duration(), signal)
-    if (!signal.aborted) updateText(data)
+    if (signal.aborted) return
+    if (!data && (lines.length || plain))
+      $('status').textContent = 'Nessun risultato. Mantengo il testo attuale.'
+    else updateText(data)
   } catch {
-    if (!signal.aborted) updateText(null, 'LRCLIB non disponibile. Puoi importare il tuo LRC.')
+    if (!signal.aborted) $('status').textContent = 'LRCLIB non disponibile. Puoi importare il tuo LRC.'
   }
 }
 function lyrics() {
@@ -424,7 +486,7 @@ function lyrics() {
   }
 }
 
-function displayLines(container, rows, text = '') {
+function displayLines(container, rows, text = '', word = null) {
   container.classList.toggle('plain', !!text)
   if (text) {
     container.textContent = text
@@ -434,17 +496,22 @@ function displayLines(container, rows, text = '') {
   rows.forEach((value, i) => {
     const row = document.createElement(i === 1 ? 'strong' : 'div')
     row.textContent = value || '\u00a0'
+    if (i === 1 && typeof value === 'string' && Array.isArray(word)) {
+      const [a, b] = word
+      if (Number.isInteger(a) && Number.isInteger(b) && a >= 0 && b > a && b <= value.length) {
+        const highlight = document.createElement('mark')
+        highlight.textContent = value.slice(a, b)
+        row.replaceChildren(value.slice(0, a), highlight, value.slice(b))
+      }
+    }
     container.append(row)
   })
 }
-function lyricWindow() {
-  const idx = lineAt(lines, (player?.time() || 0) + shift)
-  return [lines[idx - 1]?.text, lines[idx]?.text || (lines.length ? '♪' : ''), lines[idx + 1]?.text]
-}
-function ranking() {
-  return [...singers.values()]
-    .map((s) => ({ name: s.name, result: s.score.result() }))
-    .sort((a, b) => (b.result?.points ?? -1) - (a.result?.points ?? -1))
+function lyricWindow(time = (player?.time() || 0) + shift) {
+  const idx = lineAt(lines, time)
+  const word = wordAt(lines[idx], time)
+  const rows = [lines[idx - 1]?.text, lines[idx]?.text || (lines.length ? '♪' : ''), lines[idx + 1]?.text]
+  return { rows, word, key: idx + '-' + (word?.[0] ?? '') }
 }
 function summary(rows, guided) {
   return (
@@ -479,8 +546,11 @@ function finish() {
   if (!player || finished) return
   player.pause()
   finished = true
+  round.finish()
   stopMic()
-  const html = summary(ranking(), player.mode === 'guide')
+  const html =
+    summary(round.results(), player.mode === 'guide') +
+    '<small>Per un altro giro riattiva il microfono.</small>'
   modal(
     'Risultati',
     html +
@@ -508,33 +578,44 @@ function tick() {
       }
     }
   }
-  if (finished && playing) {
+  if (finished && playing && !previousPlaying && !dialog.open) {
     finished = false
-    for (const singer of singers.values()) singer.score = new Score()
+    round.reset()
   }
   if (playing !== previousPlaying) {
     $('play').innerHTML = icon(playing ? 'pause' : 'play')
     $('play').ariaLabel = playing ? 'Pausa' : 'Riproduci'
     $('record').classList.toggle('playing', playing)
     previousPlaying = playing
+    keepScreen()
+    sendState()
   }
   const time = player.time(),
     duration = player.duration()
   $('elapsed').textContent = clock(time)
   $('duration').textContent = clock(duration)
   $('seek').max = duration || 1
-  $('seek').value = time
-  const idx = lineAt(lines, time + shift)
-  if (idx !== lyricKey) {
-    lyricKey = idx
-    displayLines($('lines'), lyricWindow(), plain)
+  if (!$('seek').matches(':active')) $('seek').value = Math.min(time, duration || 1)
+  const view = lyricWindow(time + shift)
+  if (view.key !== lyricKey) {
+    lyricKey = view.key
+    displayLines($('lines'), view.rows, plain, view.word)
+    sendState()
   }
 }
+function announceMic(enabled) {
+  if (guestName) room?.send({ type: 'mic', enabled })
+  else round.setMic('host', enabled)
+  keepScreen()
+}
 function stopMic() {
+  micToken++
+  const enabled = !!mic
   mic?.close()
   mic = null
   micPending = false
-  if (singers.has('host')) singers.get('host').hz = 0
+  if (enabled) announceMic(false)
+  else keepScreen()
   react(0)
   updateMicButtons()
 }
@@ -549,26 +630,35 @@ function updateMicButtons() {
 async function toggleMic() {
   if (mic) return stopMic()
   if (micPending) return
+  const token = ++micToken
   micPending = true
   updateMicButtons()
   try {
-    const input = await microphone()
-    if (!micPending) {
+    const input = await microphone(() => {
+      if (token === micToken) {
+        stopMic()
+        notice('Microfono scollegato. Riattivalo per continuare.')
+      }
+    })
+    if (token !== micToken) {
       input.close()
       return
     }
     mic = input
-    if (!guestName && !$('player').hidden && !singers.has('host'))
-      singers.set('host', { name: 'Host', score: new Score() })
+    if (!guestName && !$('player').hidden && !singers.has('host')) round.join('host', 'Host')
+    announceMic(true)
   } catch (e) {
+    if (token !== micToken) return
     notice(
       e.name === 'NotAllowedError'
         ? 'Accesso negato. Consenti il microfono nelle impostazioni del browser.'
         : e.message,
     )
   } finally {
-    micPending = false
-    updateMicButtons()
+    if (token === micToken) {
+      micPending = false
+      updateMicButtons()
+    }
   }
 }
 function testMic() {
@@ -587,14 +677,16 @@ dialog.addEventListener('close', () => {
 
 function sendState() {
   if (!roomCode || guestName) return
+  const view = lyricWindow()
   room.send({
     type: 'state',
     title: track?.title.slice(0, 180) || '',
-    playing: !!player?.playing(),
-    lines: lyricWindow().map((t) => t?.slice(0, 320)),
+    playing: !finished && !!player?.playing(),
+    word: view.word,
+    lines: view.rows.map((t) => t?.slice(0, 320)),
     finished,
     guided: player?.mode === 'guide',
-    rows: ranking(),
+    rows: finished ? round.results() : [],
   })
 }
 function receive(msg) {
@@ -609,13 +701,15 @@ function receive(msg) {
     const guestPlayingBefore = guestPlaying
     guestPlaying = !!msg.playing && !msg.finished
     $('phoneTitle').textContent = msg.finished ? 'Risultati' : msg.title || 'In attesa del brano'
-    const key = JSON.stringify([msg.title, msg.lines, msg.playing, msg.finished])
+    const key = JSON.stringify([msg.title, msg.lines, msg.word, msg.playing, msg.finished])
     if (key !== lyricKey) {
       lyricKey = key
-      displayLines($('phoneLines'), msg.lines)
+      displayLines($('phoneLines'), msg.lines, '', msg.word)
       $('phoneLines').hidden = msg.finished || !msg.title
     }
-    if ((msg.finished && !finished) || (!msg.title && guestPlayingBefore)) stopMic()
+    if ((msg.finished && !finished) || (!msg.title && guestTrack)) stopMic()
+    if (guestPlayingBefore !== guestPlaying) keepScreen()
+    guestTrack = msg.title
     finished = !!msg.finished
     $('phoneScores').innerHTML = msg.finished
       ? summary(msg.rows.filter((s) => s && typeof s.name === 'string').slice(0, 13), msg.guided)
@@ -623,23 +717,21 @@ function receive(msg) {
     return
   }
   if (msg.type === 'hello' && !singers.has(msg.id)) {
-    singers.set(msg.id, { name: String(msg.name || 'Ospite').slice(0, 20), score: new Score() })
+    round.join(msg.id, msg.name, msg.token)
     roomLabels()
     sendState()
   }
   if (msg.type === 'left') {
-    singers.delete(msg.id)
+    round.leave(msg.id)
     roomLabels()
   }
-  if (msg.type === 'pitch') {
-    const singer = singers.get(msg.id)
-    if (!singer) return
-    singer.hz = Number.isFinite(msg.hz) && msg.hz >= 65 && msg.hz <= 1100 ? msg.hz : 0
-    singer.last = performance.now()
-  }
+  if (msg.type === 'mic' && round.setMic(msg.id, msg.enabled === true)) roomLabels()
+  if (msg.type === 'pitch') round.read(msg.id, msg.hz, performance.now())
 }
 function roomLabels() {
-  const names = [...singers].filter(([id]) => id !== 'host').map(([, s]) => s.name)
+  const names = [...singers]
+    .filter(([id]) => id !== 'host')
+    .map(([, s]) => s.name + (s.active ? ' (microfono acceso)' : ' (microfono spento)'))
   $('roomTitle').textContent = roomCode ? 'Stanza ' + roomCode : 'Crea stanza'
   $('roomNote').textContent = roomCode
     ? names.length + ' collegati · Mostra QR'
@@ -653,12 +745,14 @@ function leave() {
   room = roomCode = undefined
   if (guestName) {
     guestPlaying = false
+    guestTrack = ''
     stopMic()
     guestName = undefined
     history.replaceState(null, '', location.pathname)
     page('home')
   }
   for (const id of singers.keys()) if (id !== 'host') singers.delete(id)
+  round.disconnected.clear()
   roomLabels()
   dialog.close()
 }
@@ -683,24 +777,33 @@ function openRoom(code, name) {
         $('codeLabel').textContent = 'Stanza ' + id + ' · ' + name
         $('phoneTitle').textContent = 'In attesa del brano'
         $('phoneScores').replaceChildren()
-        room.send({ type: 'hello', name })
+        room.send({ type: 'hello', name, token: guestToken })
       } else if (dialog.open) invite()
       roomLabels()
     },
     receive,
     (message) => {
       leave()
+      if (code && !message.startsWith('Stanza chiusa')) {
+        join(code)
+        $('name').value = name
+      }
       notice(message)
     },
+    notice,
   )
 }
 async function invite() {
   if (!roomCode) return openRoom()
+  const activeRoom = room
   const { publicUrl } = await config
+  if (!roomCode || room !== activeRoom) return
   const link = new URL(location.href)
   if (publicUrl) {
     try {
-      link.href = new URL(publicUrl).href
+      const external = new URL(publicUrl)
+      if (!['http:', 'https:'].includes(external.protocol)) throw Error('URL')
+      link.href = external.href
     } catch {
       notice('Indirizzo pubblico non valido.')
     }
@@ -745,7 +848,8 @@ function join(code = '') {
   $('joinForm').onsubmit = (e) => {
     e.preventDefault()
     const name = $('name').value.trim()
-    if (name) openRoom($('code').value, name)
+    if (!name) return notice('Inserisci il tuo nome.')
+    openRoom($('code').value, name)
   }
 }
 function home() {
@@ -793,24 +897,27 @@ setInterval(() => {
     if (mic && guestPlaying) room.send({ type: 'pitch', hz })
     return
   }
-  if (singers.has('host')) singers.get('host').hz = hz
+  if (mic) round.read('host', hz, performance.now())
   if (player) {
     tick()
-    if (!finished && player.playing() && singers.size) {
+    if (!finished && player.playing() && (singers.size || round.disconnected.size)) {
       const time = player.time()
       const currentLine = lines[lineAt(lines, time + shift)]
       const rest = lines.length && (!currentLine?.text || time + shift - currentLine.time > 12)
       const expected = player.mode === 'guide' ? player.reference(time) : rest ? 0 : undefined
-      for (const [id, s] of singers) {
-        const fresh = id === 'host' || performance.now() - s.last < 260
-        s.score.sample(fresh ? s.hz : 0, expected)
-      }
+      round.sample(expected, performance.now())
     }
     if (++elapsedTicks % 2 === 0) {
       $('scores').textContent = [...singers.values()]
-        .map((s) => s.name + ' · ' + (s.score.result()?.points ?? '—') + '/100')
+        .map(
+          (s) =>
+            s.name +
+            ' · ' +
+            (!s.active && !s.score.frames ? 'Mic spento' : (s.score.result()?.points ?? '—') + '/100'),
+        )
         .join('   •   ')
-      sendState()
+      // Text and playback changes are sent immediately. Refresh idle screens once per second.
+      if (elapsedTicks % 10 === 0 && !finished) sendState()
     }
   }
 }, 100)

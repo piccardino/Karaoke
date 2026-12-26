@@ -1,6 +1,7 @@
+import { peerRoom } from './peer.js'
 export const server = document.documentElement.dataset.mode === 'server'
 export const config = server
-  ? fetch('/api/config')
+  ? fetch('/api/config', { signal: AbortSignal.timeout(6000) })
       .then((r) => r.json())
       .catch(() => ({}))
   : Promise.resolve({})
@@ -16,26 +17,24 @@ export async function makeQR(url, holder) {
 }
 
 // Only transport signalling, pitch and the current view. Audio never leaves the device.
-export function connect(code, onOpen, onMessage, onClose) {
+export function connect(code, onOpen, onMessage, onClose, status = () => {}) {
   let stopped = false,
     channel,
     peer
-  const guests = new Set()
+
   const send = (msg) => {
     if (stopped) return
     if (server) {
       if (channel.readyState === 1 && channel.bufferedAmount < 65536) channel.send(JSON.stringify(msg))
-    } else if (code) {
-      if (channel?.open) channel.send(msg)
-    } else for (const guest of guests) if (guest.open) guest.send(msg)
+    } else peer?.send(msg)
   }
-  const timer = setTimeout(() => end('Connessione scaduta. Riprova.'), 15000)
+  const timer = setTimeout(() => end('Connessione scaduta. Riprova.'), 25000)
   function end(reason) {
     if (stopped) return
     stopped = true
     clearTimeout(timer)
     channel?.close()
-    peer?.destroy()
+    peer?.close()
     if (reason) onClose(reason)
   }
   function ready(id) {
@@ -44,7 +43,12 @@ export function connect(code, onOpen, onMessage, onClose) {
   }
   const failed = () => end('Stanza non disponibile. Controlla il codice e la connessione.')
   if (server) {
-    channel = new WebSocket(location.origin.replace(/^http/, 'ws') + '/rooms')
+    try {
+      channel = new WebSocket(location.origin.replace(/^http/, 'ws') + '/rooms')
+    } catch {
+      queueMicrotask(failed)
+      return { send, close: () => end() }
+    }
     channel.onopen = () => send(code ? { type: 'join', code } : { type: 'create' })
     channel.onmessage = (event) => {
       const msg = JSON.parse(event.data)
@@ -57,33 +61,11 @@ export function connect(code, onOpen, onMessage, onClose) {
     // GitHub Pages has no resident server. Use PeerJS data channels there.
     const start = () => {
       if (stopped) return
-      const id = code || String(10000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90000000))
-      const address = 'karaoke-night-v3-' + id
-      peer = new window.Peer(code ? undefined : address)
-      peer.on('error', failed)
-      peer.on('disconnected', failed)
-      peer.on('open', () => {
-        if (!code) return ready(id)
-        channel = peer.connect(address, { reliable: true })
-        channel.on('open', () => ready(id))
-        channel.on('data', (data) => {
-          if (data?.type === 'state') onMessage(data)
-        })
-        channel.on('close', () => end('Stanza chiusa.'))
-        channel.on('error', failed)
-      })
-      peer.on('connection', (guest) => {
-        if (code || guests.size >= 12) return guest.close()
-        const guestId = 'guest-' + guest.connectionId
-        guests.add(guest)
-        guest.on('data', (msg) => {
-          if (msg?.type === 'hello' || msg?.type === 'pitch') onMessage({ ...msg, id: guestId })
-        })
-        guest.on('close', () => {
-          guests.delete(guest)
-          if (!stopped) onMessage({ type: 'left', id: guestId })
-        })
-      })
+      try {
+        peer = peerRoom(window.Peer, code, ready, onMessage, end, status)
+      } catch {
+        queueMicrotask(failed)
+      }
     }
     if (window.Peer) start()
     else {

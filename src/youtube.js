@@ -72,18 +72,27 @@ function loadAPI() {
 
 export async function embed(video, holder, signal, onEnd, onError) {
   await loadAPI()
-  signal.throwIfAborted()
+  if (signal.aborted) throw signal.reason
   return new Promise((resolve, reject) => {
     const div = document.createElement('div')
     holder.replaceChildren(div)
     const error = 'Video non riproducibile qui. Scegli un’altra versione.'
-    let ready = false
+    let ready = false,
+      disposed = false
     const timer = setTimeout(() => fail(error), 15000)
+    const info = () => player.getVideoData?.() || {}
+    function dispose() {
+      if (disposed) return
+      disposed = true
+      clearTimeout(timer)
+      player.destroy()
+    }
     function fail(message) {
+      if (disposed || signal.aborted) return
       clearTimeout(timer)
       if (ready) onError(message)
       else {
-        player.destroy()
+        dispose()
         reject(Error(message))
       }
     }
@@ -94,14 +103,15 @@ export async function embed(video, holder, signal, onEnd, onError) {
       playerVars: { origin: location.origin, playsinline: 1, rel: 0 },
       events: {
         onReady() {
+          if (disposed || signal.aborted) return
           ready = true
           clearTimeout(timer)
-          const data = player.getVideoData()
+          const data = info()
           video.title = data.title || video.title
           video.artist ||= data.author || ''
           resolve({
             mode: 'youtube',
-            info: () => player.getVideoData(),
+            info,
             play: () => player.playVideo(),
             pause: () => player.pauseVideo(),
             playing: () => player.getPlayerState() === 1,
@@ -109,13 +119,21 @@ export async function embed(video, holder, signal, onEnd, onError) {
             time: () => player.getCurrentTime() || 0,
             seek: (t) => player.seekTo(t, true),
             volume: (v) => player.setVolume(v * 100),
-            destroy: () => player.destroy(),
+            destroy: dispose,
           })
         },
         onStateChange(e) {
           if (ready && !signal.aborted && e.data === 0) onEnd()
         },
-        onError: () => fail(error),
+        onError: (e) =>
+          fail(
+            e.data === 153
+              ? 'YouTube richiede un sito HTTPS con referrer. Apri la pagina nel browser.'
+              : error,
+          ),
+        onAutoplayBlocked: () => {
+          if (!disposed && !signal.aborted) onError('Premi Play direttamente nel video YouTube.')
+        },
       },
     })
     signal.addEventListener(
@@ -123,7 +141,7 @@ export async function embed(video, holder, signal, onEnd, onError) {
       () => {
         clearTimeout(timer)
         if (!ready) {
-          player.destroy()
+          dispose()
           reject(signal.reason)
         }
       },

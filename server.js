@@ -69,7 +69,7 @@ sockets.on('connection', (ws, req) => {
     events = 0
   }, 1000)
   const timeout = setTimeout(() => {
-    if (!room) ws.close()
+    if (!room || (room.host !== ws && !ws.joined)) ws.close()
   }, 10000)
   ws.on('message', (raw) => {
     if (++events > 50) return ws.close()
@@ -99,8 +99,18 @@ sockets.on('connection', (ws, req) => {
     }
     if (room.host === ws) {
       if (msg.type === 'state') for (const guest of room.guests.values()) send(guest, msg)
-    } else if (msg.type === 'hello' || msg.type === 'pitch') {
-      send(room.host, { ...msg, id })
+    } else if (msg.type === 'hello' && !ws.joined) {
+      ws.joined = true
+      send(room.host, {
+        type: 'hello',
+        name: typeof msg.name === 'string' ? msg.name.slice(0, 20) : 'Ospite',
+        token: typeof msg.token === 'string' ? msg.token.slice(0, 32) : undefined,
+        id,
+      })
+    } else if (ws.joined && msg.type === 'pitch') {
+      send(room.host, { type: 'pitch', hz: Number.isFinite(msg.hz) ? msg.hz : 0, id })
+    } else if (ws.joined && msg.type === 'mic') {
+      send(room.host, { type: 'mic', enabled: msg.enabled === true, id })
     }
   })
   ws.on('close', () => {

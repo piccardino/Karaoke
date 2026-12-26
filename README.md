@@ -17,9 +17,11 @@ Apri [localhost sulla porta 3000](http://localhost:3000). Per i telefoni usa un 
 ## Una serata in quattro passaggi
 
 1. Premi **Crea stanza** e mostra il QR. In alternativa usa **Unisciti** e il codice a otto cifre. La stanza ammette fino a 12 ospiti. Condividi il codice solo con i partecipanti.
-2. Ogni ospite sceglie un nome e tocca **Attiva microfono**. Mantieni aperte le pagine e lo schermo acceso. Per provare da solo puoi attivare il microfono direttamente nel player.
-3. Incolla un link YouTube o apri **Carica brano**. Usa **Sincronizza** per correggere titolo e artista, cercare su LRCLIB o importare un LRC. Il tasto + anticipa le righe di 250 ms, il tasto − le ritarda. Se manca un testo temporizzato, il testo semplice si legge a scorrimento solo sull’host.
-4. Avvia il brano. Il risultato compare alla fine o con **Termina**. I microfoni si spengono al termine. Riattivali per un altro giro. La stanza resta aperta finché l’host la chiude o si disconnette.
+2. Ogni ospite sceglie un nome e tocca **Attiva microfono**. Mantieni aperte le pagine. Dove supportato, l’app chiede di tenere lo schermo acceso durante la riproduzione e quando il microfono è attivo. Per provare da solo puoi attivare il microfono direttamente nel player.
+3. Incolla un link YouTube o apri **Carica brano**. Usa **Sincronizza** per correggere titolo e artista, cercare su LRCLIB o importare un LRC. Il tasto + anticipa le righe di 250 ms, il tasto − le ritarda. Se il file Enhanced LRC include i tempi delle parole, la parola corrente viene evidenziata sullo schermo principale e sui telefoni. Se manca un testo temporizzato, il testo semplice si legge a scorrimento solo sull’host.
+4. Avvia il brano. Il risultato compare alla fine o con **Termina**. Chi ascolta senza attivare il microfono resta fuori dalla classifica. I risultati restano fissi anche se un ospite esce. I microfoni si spengono al termine. Riattivali per un altro giro. La stanza resta aperta finché l’host la chiude o si disconnette.
+
+La schermata della stanza indica quali microfoni sono accesi. Se PeerJS perde il servizio di segnalazione, l’app prova a riconnettersi mantenendo i canali già aperti. Se il collegamento dati si interrompe durante il canto, rientra dalla stessa scheda, senza ricaricarla, e riattiva il microfono. Se la stanza e il brano sono ancora attivi, l’host recupera il punteggio tramite un identificativo casuale temporaneo. Il tempo trascorso fuori dalla stanza conta come assenza.
 
 ## Audio e valutazione
 

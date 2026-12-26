@@ -28,3 +28,26 @@ test('matching prioritizes valid timestamps and close durations on the correct s
   assert.equal(choose([synced], 'Titolo', 'Artista', 120), undefined)
   assert.equal(choose([synced], 'Città', 'Artista', 180), undefined)
 })
+
+test('enhanced LRC tracks word boundaries after offsets and repeats', async () => {
+  const { wordAt } = await import('../src/lyrics.js')
+  const rows = parseLRC('[offset:100]\n[00:02.00][00:06.00]<00:02.00>Test <00:02.40>due<00:03.00>')
+  assert.equal(rows[0].text, 'Test due')
+  assert.deepEqual(wordAt(rows[0], 1.9), [0, 4])
+  assert.deepEqual(wordAt(rows[1], 6.3), [5, 8])
+  assert.equal(wordAt(rows[1], 7), null)
+  assert.equal(wordAt({ time: 0, text: 'A' }, 1), null)
+})
+test('retry after a network error and preserve plain lyrics when the next search fails', async (t) => {
+  const { lookup } = await import('../src/lyrics.js')
+  let call = 0
+  const song = { trackName: 'Titolo', artistName: 'Artista', plainLyrics: 'test' }
+  t.mock.method(globalThis, 'fetch', async () => {
+    if ([1, 4].includes(++call)) throw Error('offline')
+    return Response.json([song])
+  })
+  for (let i = 0; i < 2; i++) {
+    const result = await lookup('Titolo', 'Artista', 0, new AbortController().signal)
+    assert.equal(result.plain, 'test')
+  }
+})
