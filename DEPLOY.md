@@ -6,7 +6,26 @@ Entrambe le modalità usano lo stesso index.html e gli stessi moduli in src. Evi
 
 Pubblica la radice del branch scelto in Settings → Pages. I percorsi relativi supportano anche /Karaoke/. Il QR usa l’indirizzo della pagina corrente. Three.js, Manrope, il generatore QR e PeerJS sono caricati da jsDelivr. PeerJS usa il servizio pubblico di segnalazione e connessioni WebRTC tra dispositivi. Le reti che bloccano WebRTC o i servizi esterni possono impedire l’accesso. In quel caso usa la modalità Node.
 
-I link video funzionano senza chiave. Senza una chiave, la ricerca per titolo apre una finestra con il collegamento ai risultati di YouTube e un campo per il link scelto. Per avere i risultati dentro l’app puoi inserire una tua chiave in Impostazioni. Per una chiave condivisa preferisci Node.
+I link video funzionano sempre senza chiave. Quando il servizio di ricerca non è disponibile, l’app offre la ricerca su YouTube e accetta il link scelto.
+
+## Ricerca condivisa con Cloudflare Workers
+
+Il browser invia il titolo al Worker. Il Worker usa il segreto `YOUTUBE_API_KEY` per contattare la YouTube Data API v3. La chiave resta sul server. L’unico valore da inserire nel codice pubblico è l’indirizzo HTTPS del Worker.
+
+1. Abilita la YouTube Data API v3 nel progetto Google Cloud e crea una nuova chiave limitata a questa API. Le restrizioni per referrer del browser non sono adatte a richieste inviate dal Worker. Imposta limiti e avvisi per la quota nel progetto Google.
+2. Dalla radice della repository, con Node 22 o successivo, esegui i comandi sotto. Scegli l’account corretto. Per un primo deploy verifica che il nome `karaoke-night-search` sia libero. Se il profilo non ha ancora un sottodominio workers.dev, registralo sul pannello Cloudflare.
+3. Incolla la chiave soltanto nel prompt riservato di Wrangler oppure in Workers & Pages → karaoke-night-search → Settings → Variables and Secrets come tipo **Secret**. Senza segreto la ricerca risponde con HTTP 503.
+4. Per questa istanza di Karaoke l’indirizzo pubblico è già configurato. Per un altro account copia l’origine pubblica restituita dal deploy in `src/search-config.js` come valore di `workerOrigin`. Usa il formato `https://karaoke-night-search.<sottodominio>.workers.dev`, senza percorso né barra finale. Pubblica questa configurazione su GitHub Pages.
+
+```sh
+npx wrangler@4.177.0 login
+npx wrangler@4.177.0 deploy
+npx wrangler@4.177.0 secret put YOUTUBE_API_KEY
+```
+
+Per aggiornare il codice del Worker ripeti il deploy. Per ruotare la chiave aggiorna soltanto il segreto e revoca la vecchia chiave su Google Cloud. Non inserire mai il valore nel file Wrangler, nei comandi o in un commit.
+
+Il Worker accetta solo POST su `/api/search` con un parametro `q` nel corpo del modulo (massimo 2048 byte) e l’origine configurata in `SITE_ORIGIN`. Il controllo dell’origine limita l’uso dal browser e non autentica i client. I limiti per località Cloudflare sono 6 ricerche al minuto per IP e 24 richieste al minuto verso Google in totale per località. Sono approssimativi. La cache dura 180 secondi e conserva solo gli identificativi e i titoli dei video e dei canali. Non conserva audio. I log di Cloudflare restano attivi. Il browser invia il titolo nel corpo della richiesta per tenerlo fuori dall’URL in ingresso. Google riceve la ricerca per fornire i risultati. Verifica in rete nel browser che venga inviata solo la query. Una ricerca ripetuta può essere servita dalla cache. HTTP 429 segnala un limite raggiunto.
 
 ## Node con HTTPS
 
@@ -30,6 +49,6 @@ Con localhost sul telefono si raggiunge il telefono stesso. Un indirizzo LAN in 
 
 ## Chiavi e quote
 
-Revoca le vecchie chiavi rese pubbliche, comprese quelle nelle revisioni Git precedenti. Genera una nuova chiave dal progetto con YouTube Data API v3 abilitata. Limita la chiave alla sola API e, quando applicabile, all’IP di uscita del server. Per la chiave usata direttamente nel browser imposta restrizioni sui referrer del sito. Evita di aggiungere credenziali alla repository. Il server non espone il valore della chiave nella configurazione inviata al client.
+Revoca le vecchie chiavi rese pubbliche, comprese quelle nelle revisioni Git precedenti. Genera una nuova chiave dal progetto con YouTube Data API v3 abilitata. Limita la chiave alla sola API e, quando applicabile, all’IP di uscita del server. Evita di aggiungere credenziali alla repository. Il server non espone il valore della chiave nella configurazione inviata al client.
 
-L’endpoint di ricerca limita le richieste per IP a 12 al minuto. Con un proxy condiviso il limite può applicarsi a tutti i client del proxy. Per un evento pubblico imposta anche quote e limiti sul servizio di hosting. Consulta le [regole per i client YouTube](https://developers.google.com/youtube/terms/developer-policies).
+L’endpoint Node di ricerca limita le richieste per IP a 12 al minuto. Con un proxy condiviso il limite può applicarsi a tutti i client del proxy. Per un evento pubblico imposta anche quote e limiti sul servizio di hosting. Consulta le [regole per i client YouTube](https://developers.google.com/youtube/terms/developer-policies).

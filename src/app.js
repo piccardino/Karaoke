@@ -5,7 +5,7 @@ import { microphone, localPlayer } from './audio.js'
 import { note } from './pitch.js'
 import { Session } from './session.js'
 import { metadata, parseLRC, lookup, lineAt, wordAt } from './lyrics.js'
-import { videoId, search, embed } from './youtube.js'
+import { videoId, search, embed, searchEndpoint } from './youtube.js'
 icons()
 
 const $ = (id) => document.getElementById(id)
@@ -218,11 +218,12 @@ async function find(q) {
   if (/^https?:/i.test(q)) return notice('Incolla il link di un singolo video YouTube.')
   const query = q + ($('bases').checked && !/karaoke/i.test(q) ? ' karaoke' : '')
   const version = modal('Cerca su YouTube', '<p>Ricerca in corso…</p>')
-  let items, problem
+  let items,
+    limited = false
   try {
     items = await search(query)
-  } catch {
-    problem = true
+  } catch (error) {
+    limited = error.status === 429
   }
   if (!dialog.open || version !== modalVersion) return
   if (items?.length) return collection('Risultati YouTube', items)
@@ -231,17 +232,16 @@ async function find(q) {
     '<p>' +
       (items
         ? 'Nessun video riproducibile trovato.'
-        : problem
-          ? 'Ricerca integrata non disponibile.'
-          : 'Per la ricerca integrata serve una chiave YouTube Data API.') +
+        : limited
+          ? 'Limite di ricerca raggiunto. Riprova più tardi.'
+          : 'Ricerca integrata momentaneamente non disponibile.') +
       ' Puoi cercare il brano su YouTube e incollare qui il link.</p>' +
       '<a class="primary" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=' +
       encodeURIComponent(query) +
       '">' +
       icon('youtube') +
       'Apri YouTube</a>' +
-      '<form id="linkForm"><input type="url" aria-label="Link YouTube" placeholder="Incolla il link del video" required><button class="outline">Apri video</button></form>' +
-      button('settings', 'Impostazioni', 'settings'),
+      '<form id="linkForm"><input type="url" aria-label="Link YouTube" placeholder="Incolla il link del video" required><button class="outline">Apri video</button></form>',
   )
   $('linkForm').onsubmit = (e) => {
     e.preventDefault()
@@ -257,7 +257,7 @@ $('findBase').onclick = () => {
   find([track.meta.artist, track.meta.title].join(' ').trim())
 }
 async function settings() {
-  const { search: available } = await config
+  const available = await searchEndpoint()
   modal(
     'Impostazioni',
     '<label class="toggle"><input id="animations" type="checkbox" ' +
@@ -265,27 +265,10 @@ async function settings() {
       '><span></span>Animazioni Three.js</label>' +
       '<small>La riduzione del movimento del dispositivo ha la precedenza.</small>' +
       (available
-        ? '<p>Ricerca YouTube configurata sul server.</p>'
-        : '<form id="keys"><label>Chiave YouTube Data API v3<input type="password" id="key" autocomplete="off" placeholder="Facoltativa"></label>' +
-          '<small>Solo per questa scheda. Usa una chiave limitata al dominio e alla Data API v3. Lascia vuoto per rimuoverla.</small><button class="primary">Salva</button></form>'),
+        ? '<p>La ricerca YouTube è configurata per tutti i dispositivi.</p>'
+        : '<p>Puoi aprire un video incollando il link YouTube nella barra di ricerca.</p>'),
   )
   $('animations').onchange = (e) => setMotion(e.target.checked)
-  if (!available) {
-    try {
-      $('key').value = sessionStorage.ytKey || ''
-    } catch {
-      notice('Il browser blocca il salvataggio della chiave.')
-    }
-    $('keys').onsubmit = (e) => {
-      e.preventDefault()
-      try {
-        sessionStorage.ytKey = $('key').value.trim()
-      } catch {
-        return notice('Il browser blocca il salvataggio della chiave.')
-      }
-      dialog.close()
-    }
-  }
 }
 
 function upload() {

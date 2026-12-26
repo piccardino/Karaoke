@@ -1,4 +1,18 @@
-import { config } from './room.js'
+import { config, server } from './room.js'
+import { workerOrigin } from './search-config.js'
+
+// Discard credentials saved by the old per-tab settings form.
+try {
+  sessionStorage.removeItem('ytKey')
+} catch {
+  /* Storage may be disabled. */
+}
+
+export async function searchEndpoint() {
+  if (server && (await config).search) return '/api/search'
+  if (workerOrigin && /^https:\/\/[a-z0-9.-]+$/.test(workerOrigin)) return workerOrigin + '/api/search'
+  return null
+}
 
 export function videoId(text) {
   try {
@@ -20,21 +34,17 @@ export function videoId(text) {
 }
 
 export async function search(q) {
-  const { search: available } = await config
-  if (!available && !sessionStorage.ytKey) return null
-  const url = available
-    ? '/api/search?' + new URLSearchParams({ q })
-    : 'https://www.googleapis.com/youtube/v3/search?' +
-      new URLSearchParams({
-        q,
-        part: 'snippet',
-        type: 'video',
-        videoEmbeddable: 'true',
-        maxResults: 12,
-        key: sessionStorage.ytKey,
-      })
-  const res = await fetch(url, { signal: AbortSignal.timeout(10000) })
-  if (!res.ok) throw Error()
+  const endpoint = await searchEndpoint()
+  if (!endpoint) return null
+  const body = new URLSearchParams({ q })
+  const local = endpoint === '/api/search'
+  const res = await fetch(local ? endpoint + '?' + body : endpoint, {
+    ...(local ? {} : { method: 'POST', body }),
+    signal: AbortSignal.timeout(10000),
+    credentials: 'omit',
+    redirect: 'error',
+  })
+  if (!res.ok) throw Object.assign(Error('Search unavailable'), { status: res.status })
   const { items } = await res.json()
   const decode = (text) => {
     const area = document.createElement('textarea')
