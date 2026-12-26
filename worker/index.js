@@ -1,5 +1,25 @@
 import { readQuery, searchYouTube } from './youtube.js'
 
+// Read at most a small form even when Content-Length is absent.
+async function formQuery(request) {
+  if (!request.body || request.headers.get('Content-Type')?.split(';')[0] !== 'application/x-www-form-urlencoded') return null
+  let body = ''
+  const reader = request.body.getReader()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > 2048) {
+      await reader.cancel()
+      return null
+    }
+    body += decoder.decode(value, { stream: true })
+  }
+  return readQuery(new URLSearchParams(body + decoder.decode()))
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
@@ -12,8 +32,9 @@ export default {
     if (url.pathname !== '/api/search') return error(404)
     if (!env.SITE_ORIGIN || request.headers.get('Origin') !== env.SITE_ORIGIN) return error(403)
     headers['Access-Control-Allow-Origin'] = env.SITE_ORIGIN
-    if (request.method !== 'GET') return error(405)
-    const query = readQuery(url.searchParams)
+    if (request.method !== 'POST') return error(405)
+    if (url.search) return error(400)
+    const query = await formQuery(request).catch(() => null)
     if (!query) return error(400)
     if (!env.YOUTUBE_API_KEY || !env.PER_CLIENT || !env.PER_LOCATION) return error(503)
     try {

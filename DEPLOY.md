@@ -25,7 +25,7 @@ npx wrangler@4.177.0 secret put YOUTUBE_API_KEY
 
 Per aggiornare il codice del Worker ripeti il deploy. Per ruotare la chiave aggiorna soltanto il segreto e revoca la vecchia chiave su Google Cloud. Non inserire mai il valore nel file Wrangler, nei comandi o in un commit.
 
-Il Worker accetta solo GET su `/api/search` con un parametro `q` e l’origine configurata in `SITE_ORIGIN`. Il controllo dell’origine limita l’uso dal browser e non autentica i client. I limiti per località Cloudflare sono 6 ricerche al minuto per IP e 24 richieste al minuto verso Google in totale per località. Sono approssimativi. La cache dura 180 secondi e conserva solo gli identificativi e i titoli dei video e dei canali. Non conserva audio. Verifica in rete nel browser che venga inviata solo la query. Una ricerca ripetuta può essere servita dalla cache. HTTP 429 segnala un limite raggiunto.
+Il Worker accetta solo POST su `/api/search` con un parametro `q` nel corpo del modulo (massimo 2048 byte) e l’origine configurata in `SITE_ORIGIN`. Il controllo dell’origine limita l’uso dal browser e non autentica i client. I limiti per località Cloudflare sono 6 ricerche al minuto per IP e 24 richieste al minuto verso Google in totale per località. Sono approssimativi. La cache dura 180 secondi e conserva solo gli identificativi e i titoli dei video e dei canali. Non conserva audio. I log di Cloudflare restano attivi. Il browser invia il titolo nel corpo della richiesta per tenerlo fuori dall’URL in ingresso. Google riceve la ricerca per fornire i risultati. Verifica in rete nel browser che venga inviata solo la query. Una ricerca ripetuta può essere servita dalla cache. HTTP 429 segnala un limite raggiunto.
 
 ## Node con HTTPS
 

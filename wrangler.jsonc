@@ -4,7 +4,7 @@
   "compatibility_date": "2025-12-01",
   "workers_dev": true,
   "preview_urls": false,
-  "observability": { "enabled": false },
+  "observability": { "enabled": true },
   "vars": {
     "SITE_ORIGIN": "https://piccardino.github.io"
   },

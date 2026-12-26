@@ -6,7 +6,9 @@ const origin = 'https://piccardino.github.io'
 const secret = 'only-for-unit-tests'
 const invoke = (query, overrides = {}, options = {}) =>
   worker.fetch(
-    new Request('https://worker.example/api/search?' + query, {
+    new Request('https://worker.example/api/search', {
+      method: 'POST',
+      body: new URLSearchParams(query),
       headers: { origin, 'CF-Connecting-IP': '192.0.2.1' },
       ...options,
     }),
@@ -27,7 +29,9 @@ test('origin, method, input and secret checked before contacting the provider', 
   for (const [query, status, env, init] of [
     ['q=x', 403, {}, { headers: { origin: origin + '.example.org' } }],
     ['q=x', 403, {}, { headers: {} }],
-    ['q=x', 405, {}, { method: 'POST' }],
+    ['q=x', 405, {}, { method: 'GET', body: undefined }],
+    ['q=x', 400, {}, { body: 'q=x' }],
+    ['q=' + 'x'.repeat(2049), 400],
     ['q=%20', 400],
     ['q=x&q=y', 400],
     ['q=x&key=x', 400],

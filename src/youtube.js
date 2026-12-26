@@ -36,8 +36,10 @@ export function videoId(text) {
 export async function search(q) {
   const endpoint = await searchEndpoint()
   if (!endpoint) return null
-  const url = endpoint + '?' + new URLSearchParams({ q })
-  const res = await fetch(url, {
+  const body = new URLSearchParams({ q })
+  const local = endpoint === '/api/search'
+  const res = await fetch(local ? endpoint + '?' + body : endpoint, {
+    ...(local ? {} : { method: 'POST', body }),
     signal: AbortSignal.timeout(10000),
     credentials: 'omit',
     redirect: 'error',
