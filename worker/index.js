@@ -5,7 +5,7 @@ async function formQuery(request) {
   if (!request.body || request.headers.get('Content-Type')?.split(';')[0] !== 'application/x-www-form-urlencoded') return null
   let body = ''
   const reader = request.body.getReader()
-  const decoder = new TextDecoder('utf-8', { fatal: true })
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false })
   let size = 0
   for (;;) {
     const { done, value } = await reader.read()
@@ -42,7 +42,7 @@ export default {
       const client = request.headers.get('CF-Connecting-IP') || 'unknown'
       if (!(await env.PER_CLIENT.limit({ key: client })).success) return error(429)
       // Cache only public search metadata. No secret, audio, IP or upstream errors.
-      const cache = globalThis.caches?.default
+      const cache = typeof caches === 'undefined' ? undefined : caches.default
       const cacheUrl = new URL('/search-cache/v1', url.origin)
       cacheUrl.searchParams.set('q', query.toLowerCase())
       const key = new Request(cacheUrl)
