@@ -7,74 +7,132 @@ export const config = server
   : Promise.resolve({})
 
 export async function makeQR(url, holder) {
-  const { default: qr } = await import(
-    server ? '/qr.js' : 'https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.mjs'
-  )
+  const { default: qr } = await import('./vendor/qrcode.js')
   const code = qr(0, 'M')
   code.addData(url)
   code.make()
   holder.innerHTML = code.createSvgTag({ cellSize: 5, margin: 20, scalable: true })
 }
 
-// Only transport signalling, pitch and the current view. Audio never leaves the device.
+// Codes starting with zero belong to the relay. Existing PeerJS rooms use 1–9.
+const relay = ''
 export function connect(code, onOpen, onMessage, onClose, status = () => {}) {
   let stopped = false,
+    opened = false,
     channel,
-    peer
+    peer,
+    timer,
+    loader
+  const useRelay = !server && relay && (!code || code.startsWith('0'))
 
-  const send = (msg) => {
-    if (stopped) return
-    if (server) {
-      if (channel.readyState === 1 && channel.bufferedAmount < 65536) channel.send(JSON.stringify(msg))
-    } else peer?.send(msg)
+  function send(msg) {
+    if (stopped || !opened) return
+    if (!channel) return peer?.send(msg)
+    if (channel.readyState !== 1 || channel.bufferedAmount > 65536) return
+    // A microphone only needs to know whether a track exists and is playing.
+    if (useRelay && msg.type === 'state')
+      msg = {
+        type: 'state',
+        title: msg.title ? '1' : '',
+        playing: msg.playing,
+        finished: msg.finished,
+        guided: msg.guided,
+        rows: msg.rows,
+      }
+    channel.send(JSON.stringify(msg))
   }
-  const timer = setTimeout(() => end('Connessione scaduta. Riprova.'), 25000)
+  function releaseChannel() {
+    if (!channel) return
+    channel.onopen = channel.onmessage = channel.onclose = null
+    channel.close()
+    channel = null
+  }
   function end(reason) {
     if (stopped) return
     stopped = true
     clearTimeout(timer)
-    channel?.close()
+    loader?.remove()
+    releaseChannel()
     peer?.close()
     if (reason) onClose(reason)
   }
   function ready(id) {
+    if (stopped || opened) return
     clearTimeout(timer)
-    if (!stopped) onOpen(id)
+    opened = true
+    onOpen(id)
   }
-  const failed = () => end('Stanza non disponibile. Controlla il codice e la connessione.')
-  if (server) {
-    try {
-      channel = new WebSocket(location.origin.replace(/^http/, 'ws') + '/rooms')
-    } catch {
-      queueMicrotask(failed)
-      return { send, close: () => end() }
-    }
-    channel.onopen = () => send(code ? { type: 'join', code } : { type: 'create' })
-    channel.onmessage = (event) => {
-      const msg = JSON.parse(event.data)
-      if (msg.type === 'open') ready(msg.code)
-      else onMessage(msg)
-    }
-    channel.onclose = (event) =>
-      event.code === 4004 ? failed() : end('Stanza chiusa o connessione interrotta.')
-  } else {
-    // GitHub Pages has no resident server. Use PeerJS data channels there.
+  function direct() {
+    if (stopped) return
+    clearTimeout(timer)
+    releaseChannel()
+    status(code ? 'Cerco la stanza…' : 'Apro una stanza con collegamento diretto…')
+    timer = setTimeout(
+      () =>
+        end(
+          code
+            ? 'Il telefono non riesce a raggiungere l’host. Verifica che la stanza sia aperta e riprova sulla stessa rete Wi-Fi.'
+            : 'Il servizio delle stanze non risponde. Riprova tra poco.',
+        ),
+      14000,
+    )
     const start = () => {
       if (stopped) return
       try {
         peer = peerRoom(window.Peer, code, ready, onMessage, end, status)
       } catch {
-        queueMicrotask(failed)
+        end('Connessione diretta non disponibile. Prova un altro browser.')
       }
     }
-    if (window.Peer) start()
+    if (window.Peer) queueMicrotask(start)
     else {
-      const script = document.createElement('script')
-      script.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js'
-      script.onload = start
-      script.onerror = failed
-      document.head.append(script)
+      loader = document.createElement('script')
+      loader.src = new URL('./vendor/peerjs.min.js', import.meta.url)
+      loader.onload = start
+      loader.onerror = () => end('Caricamento delle stanze non riuscito. Ricarica la pagina.')
+      document.head.append(loader)
     }
   }
+  function unavailable() {
+    if (stopped) return
+    if (!opened && useRelay && !code) return direct()
+    end(
+      opened
+        ? 'Collegamento alla stanza interrotto.'
+        : 'Servizio stanze non raggiungibile. Controlla la rete e riprova.',
+    )
+  }
+  if (server || useRelay) {
+    timer = setTimeout(unavailable, code ? 10000 : 6000)
+    try {
+      channel = new WebSocket(
+        server
+          ? location.origin.replace(/^http/, 'ws') + '/rooms'
+          : relay + (code ? '?join=' + encodeURIComponent(code) : ''),
+      )
+      if (server)
+        channel.onopen = () =>
+          channel.send(JSON.stringify(code ? { type: 'join', code } : { type: 'create' }))
+      channel.onmessage = (event) => {
+        if (stopped) return
+        let msg
+        try {
+          msg = JSON.parse(event.data)
+        } catch {
+          return
+        }
+        if (!opened && msg?.type === 'open' && /^\d{8}$/.test(msg.code) && (!code || code === msg.code))
+          ready(msg.code)
+        else if (opened && msg && msg.type !== 'open') onMessage(msg)
+      }
+      channel.onclose = (event) => {
+        if (event.code === 4004) end('Stanza non trovata o piena. Verifica il codice con l’host.')
+        else if (event.code === 4001) end('Stanza chiusa dall’host.')
+        else unavailable()
+      }
+    } catch {
+      queueMicrotask(unavailable)
+    }
+  } else direct()
   return { send, close: () => end() }
 }

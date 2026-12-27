@@ -91,7 +91,9 @@ function displayLive(rows) {
             '<i>/100</i></b></div>',
         )
         .join('')
-    : '<small>Attiva un microfono o collega un telefono da Stanza.</small>'
+    : externalOnly
+      ? '<small>Tocca il microfono sul telefono collegato. Per invitare altri cantanti apri il QR.</small>'
+      : '<small>Attiva un microfono o collega un telefono da Stanza.</small>'
 }
 function setWide(value) {
   wide = value
@@ -142,7 +144,8 @@ function page(id) {
   window.scrollTo(0, 0)
 }
 
-let guestPlaying = false,
+let externalOnly = false,
+  guestPlaying = false,
   guestTrack = '',
   micToken = 0,
   wakeLock,
@@ -591,6 +594,7 @@ function resetTrack() {
   $('record').classList.remove('playing')
 }
 async function select(song, { auto = false, other, original } = {}) {
+  if (externalOnly && (mic || micPending)) stopMic()
   resetTrack()
   track = song
   song.auto = auto
@@ -783,15 +787,17 @@ function lyrics() {
       (guidedMode()
         ? ''
         : '<label class="toggle"><input id="freeGraph" type="checkbox"><span></span>Grafico nel canto libero</label>') +
-      '<details><summary>Microfono dell’host</summary><div class="stack">' +
-      micControls +
-      '</div></details>' +
+      (externalOnly
+        ? '<small>Solo microfoni esterni. Per cambiare apri il QR della stanza.</small>'
+        : '<details><summary>Microfono dell’host</summary><div class="stack">' +
+          micControls +
+          '</div></details>') +
       '<label>Importa LRC, TXT o guida UltraStar<input id="import" type="file" accept=".lrc,.txt"></label>' +
       '<small>Con un TXT UltraStar a voce singola puoi seguire le note anche su YouTube. Il ritardo sposta insieme testo e note. Cambiare guida azzera il punteggio.</small>' +
       (chart ? '<button id="removeGuide" class="outline">Disattiva guida UltraStar</button>' : '') +
       '<form id="match"><label>Titolo<input id="titleField" required></label><label>Artista<input id="artistField"></label><button class="primary">Cerca su LRCLIB</button></form>',
   )
-  bindMicControls()
+  if (!externalOnly) bindMicControls()
   if ($('freeGraph')) {
     $('freeGraph').checked = freeGraph
     $('freeGraph').onchange = (e) => {
@@ -1045,6 +1051,8 @@ function updateMicButtons() {
 }
 async function toggleMic() {
   if (mic) return stopMic()
+  // The home microphone test is separate and ends when its dialog closes.
+  if (externalOnly && !$('player').hidden) return
   if (micPending) return
   const token = ++micToken
   micPending = true
@@ -1080,7 +1088,9 @@ async function toggleMic() {
     }
   }
 }
-const micOptions = { echo: true, deviceId: '' }
+// Android Chromium may switch to communication mode when input effects are enabled.
+const android = navigator.userAgentData?.platform === 'Android' || /Android/i.test(navigator.userAgent)
+const micOptions = { echo: !android, deviceId: '' }
 const micControls = `
   <div class="signal">
     <small id="micSource"></small>
@@ -1090,7 +1100,7 @@ const micControls = `
   ${button('toggleMic', 'Attiva microfono', 'mic', 'primary')}
   <label hidden>Ingresso audio<select id="micDevice"></select></label>
   <label class="toggle"><input id="micEcho" type="checkbox"><span></span>Riduci eco della base</label>
-  <small>Con l’altoparlante la riduzione eco aiuta a escludere la base dal voto. Se il suono cambia, prova a disattivarla a volume moderato. Ogni modifica riavvia il microfono.</small>`
+  <small>La riduzione eco limita il rientro della base ma su Android può attivare l’audio da chiamata. Se la disattivi tieni il volume moderato. Ogni modifica riavvia il microfono.</small>`
 
 async function listInputs() {
   const select = $('micDevice')
@@ -1132,6 +1142,7 @@ function testMic() {
   bindMicControls()
 }
 dialog.addEventListener('close', () => {
+  if (dialog.open) return
   if ($('modalTitle').textContent === 'Prova microfono') stopMic()
   if ($('modalTitle').textContent === 'Connessione' && !roomCode) room?.close()
 })
@@ -1198,9 +1209,27 @@ function roomLabels() {
   $('joinBtn').innerHTML = roomCode ? icon('qr') + 'Stanza' : icon('enter') + 'Unisciti'
   if ($('members')) $('members').textContent = names.join(' · ') || 'In attesa dei cantanti…'
 }
+// Only an explicit host action may interrupt an existing singer. Never open
+// a local stream automatically when a phone disconnects or the room closes.
+function setExternalOnly(enabled) {
+  externalOnly = enabled
+  if (enabled && (mic || micPending)) stopMic()
+  $('wideMic').hidden = enabled
+  document.querySelector('.players [data-action=toggleMic]').hidden = enabled
+  if ($('roomAudio')) {
+    $('roomAudio').textContent = enabled
+      ? 'La base suona qui. Attiva il microfono sul telefono collegato.'
+      : mic || micPending
+        ? 'Il microfono dell’host è attivo. Attiva l’opzione per spegnerlo e lasciare la base su questo dispositivo.'
+        : 'Puoi attivare anche il microfono dell’host dal player.'
+  }
+  liveKey = ''
+  displayLive()
+}
 function leave() {
   room?.close()
   room = roomCode = undefined
+  setExternalOnly(false)
   if (guestName) {
     guestPlaying = false
     guestTrack = ''
@@ -1216,7 +1245,10 @@ function leave() {
 }
 function openRoom(code, name) {
   room?.close()
-  modal('Connessione', '<p>Apertura della stanza…</p>')
+  modal(
+    'Connessione',
+    '<p id="connecting" role="status">' + (code ? 'Accesso alla stanza…' : 'Apertura della stanza…') + '</p>',
+  )
   room = connect(
     code,
     (id) => {
@@ -1236,19 +1268,30 @@ function openRoom(code, name) {
         $('phoneScores').hidden = true
         $('phoneScores').replaceChildren()
         room.send({ type: 'hello', name, token: guestToken })
-      } else if (dialog.open) invite()
+      } else {
+        setExternalOnly(!mic && !micPending)
+        invite()
+      }
       roomLabels()
     },
     receive,
     (message) => {
       leave()
-      if (code && !message.startsWith('Stanza chiusa')) {
+      if (code && !message.startsWith('Stanza chiusa dall’host')) {
         join(code)
         $('name').value = name
-      }
-      notice(message)
+        notice(message)
+      } else if (!code && !message.startsWith('Stanza chiusa')) {
+        modal(
+          'Connessione interrotta',
+          '<p>' + escape(message) + '</p>' + button('room', 'Riprova', 'restart', 'primary'),
+        )
+      } else notice(message)
     },
-    notice,
+    (message) => {
+      if (!roomCode && $('connecting')) $('connecting').textContent = message
+      else notice(message)
+    },
   )
 }
 async function invite() {
@@ -1273,6 +1316,8 @@ async function invite() {
     'Stanza ' + roomCode,
     '<div id="qr"></div><p class="center">Scansiona il QR con il telefono o inserisci il codice stanza.</p>' +
       '<small id="members" class="center"></small>' +
+      '<div><label class="toggle"><input id="externalOnly" type="checkbox"><span></span>Solo microfoni esterni</label>' +
+      '<small id="roomAudio"></small></div>' +
       (local || link.protocol !== 'https:'
         ? '<small class="notice">Per altri dispositivi usa un indirizzo HTTPS raggiungibile. Configura PUBLIC_URL o apri l’app dal dominio pubblico.</small>'
         : '') +
@@ -1280,6 +1325,9 @@ async function invite() {
       button('leave', 'Chiudi stanza', 'exit'),
   )
   roomLabels()
+  $('externalOnly').checked = externalOnly
+  $('externalOnly').onchange = (e) => setExternalOnly(e.target.checked)
+  setExternalOnly(externalOnly)
   $('copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText(link.href)

@@ -17,7 +17,7 @@ Apri [localhost sulla porta 3000](http://localhost:3000). Per i telefoni usa un 
 ## Una serata in quattro passaggi
 
 1. Premi **Crea stanza** e mostra il QR. In alternativa usa **Unisciti** e il codice a otto cifre. La stanza ammette fino a 12 ospiti. Condividi il codice solo con i partecipanti.
-2. Ogni ospite sceglie un nome e tocca il microfono per accenderlo o spegnerlo. Mantieni aperte le pagine. Dove supportato, l’app chiede di tenere lo schermo acceso durante la riproduzione e quando il microfono è attivo. Per provare da solo puoi attivare il microfono direttamente nel player.
+2. Ogni ospite sceglie un nome e tocca il microfono per accenderlo o spegnerlo. Mantieni aperte le pagine. Dove supportato, l’app chiede di tenere lo schermo acceso durante la riproduzione e quando il microfono è attivo. Per cantare anche dal dispositivo principale disattiva **Solo microfoni esterni** nel pannello del QR e attiva il microfono nel player.
 3. Cerca un titolo su YouTube, incolla un link oppure apri **Basi libere** o **Carica brano**. Usa **Sincronizza** per correggere titolo e artista, cercare su LRCLIB o importare un LRC. Il tasto + anticipa le righe di 250 ms, il tasto − le ritarda. Se il file Enhanced LRC include i tempi delle parole, la parola corrente viene evidenziata sullo schermo principale. Se manca un testo temporizzato, il testo semplice si legge a scorrimento solo sull’host.
 4. Avvia il brano. Il risultato compare alla fine o con **Termina**. Chi ascolta senza attivare il microfono resta fuori dalla classifica. I risultati restano fissi anche se un ospite esce. I microfoni si spengono al termine. Riattivali per un altro giro. La stanza resta aperta finché l’host la chiude o si disconnette.
 
@@ -33,7 +33,11 @@ I cantanti con una voce rilevata negli ultimi 300 ms appaiono per primi, anche i
 
 Da **Prova microfono** o dai cursori a schermo intero apri i controlli del microfono. La barra e l’anello sul pulsante del microfono mostrano il livello in ingresso. Se la barra si muove ma leggi **Nota incerta**, il microfono riceve suono senza un’altezza abbastanza chiara. Prova a tenere una vocale vicino al telefono. Se il browser mostra più ingressi puoi scegliere il microfono da usare fino al ricaricamento della pagina.
 
-Se il brano sembra ovattato, confronta lo stesso passaggio con il microfono dell’host spento e acceso. Da **Microfono dell’host** puoi anche provare a disattivare **Riduci eco della base**. Tieni il volume moderato perché la base potrebbe contribuire al punteggio. Il dispositivo può ignorare la richiesta. Per separare riproduzione e microfono lascia spento il microfono dell’host e collega un altro telefono via QR. Se il suono resta ovattato anche a microfono spento, controlla quale versione del brano è in riproduzione.
+Per usare il dispositivo principale come schermo e altoparlante, lascia attivo **Solo microfoni esterni** nel pannello del QR. Questa opzione è già selezionata se il microfono dell’host è spento quando crei la stanza. Il player nasconde i comandi del microfono locale. Ogni telefono analizza la voce e invia solo la frequenza per il voto. Anche se tutti escono, il microfono locale resta spento.
+
+Se stai già cantando sul dispositivo principale quando crei la stanza, scegli **Solo microfoni esterni** per spegnere il microfono dell’host senza fermare il brano. Per tornare a cantare dall’host disattiva l’opzione e accendi il microfono manualmente.
+
+Su Android l’host richiede il microfono senza riduzione eco per limitare il passaggio all’audio da chiamata. Se usi lo stesso telefono per la musica e il canto tieni il volume moderato per limitare il rientro della base. Puoi riattivare **Riduci eco della base** in **Microfono dell’host**.
 
 ### Stanza e riconnessione
 
@@ -84,7 +88,7 @@ Il canto libero non verifica la melodia originale. Nessuna modalità verifica le
 
 ## Dati e servizi
 
-- L’analisi del microfono avviene nel dispositivo. Durante il canto vengono inviati i valori di frequenza. I partecipanti ricevono titolo, righe sincronizzate correnti, nomi e risultati. I file e le registrazioni vocali non vengono inviati al server.
+- L’analisi del microfono avviene nel dispositivo. Durante il canto vengono inviati i valori di frequenza. In modalità diretta e con Node i partecipanti ricevono titolo, righe sincronizzate correnti, nomi e risultati. Se è configurato il servizio stanze Cloudflare, questo inoltra nomi, identificativi temporanei, frequenze, stato del brano e risultati, senza titolo né testo. I file e le registrazioni vocali non vengono inviati al server.
 - I preferiti YouTube, quelli delle basi libere e la preferenza di movimento rimangono nel browser. La scaletta è temporanea. La ricerca integrata usa un Worker Cloudflare o il server Node. La chiave rimane sul server. La configurazione è descritta in [DEPLOY.md](DEPLOY.md).
 - Per i video la ricerca del testo interroga LRCLIB automaticamente. Per file locali e basi libere la richiesta parte solo su scelta dell’utente. Il confronto usa titolo, artista, qualità delle temporizzazioni e distanza dalla durata del player, quando nota. Alcuni video con intro, live o montaggi richiedono un LRC dedicato.
 - Riferimenti tecnici consultati per il confronto dei metadati [Metrolist, provider LRCLIB](https://github.com/MetrolistGroup/Metrolist/blob/main/shared/src/commonMain/kotlin/com/metrolist/shared/api/lyrics/LrcLibLyricsProvider.kt) e [LRCLIB](https://lrclib.net/docs).

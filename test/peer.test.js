@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { peerRoom } from '../src/peer.js'
+import { peerOptions, peerRoom } from '../src/peer.js'
 
 class Peer extends EventEmitter {
   static current
-  constructor() {
+  constructor(id) {
     super()
+    this.id = id
     Peer.current = this
   }
   connect() {
@@ -75,10 +76,28 @@ test('guest reconnect does not open duplicate data channels or emit another hell
   )
   const peer = Peer.current
   peer.emit('open')
+  assert.match(peer.id, /^phone-[0-9-]+$/)
   const channel = peer.link
   channel.emit('open')
   peer.emit('open')
   assert.equal(peer.link, channel)
   assert.equal(count, 1)
   room.close()
+})
+
+test('direct connection keeps default ICE servers and also offers TCP to the same TURN servers', () => {
+  const config = {
+    iceServers: [
+      { urls: 'stun:example.org' },
+      { urls: ['turn:a.example.org', 'turn:b.example.org?transport=tcp'], username: 'test' },
+    ],
+  }
+  const options = peerOptions(config)
+  assert.deepEqual(options.config.iceServers[0], config.iceServers[0])
+  assert.deepEqual(options.config.iceServers[1], {
+    urls: ['turn:a.example.org', 'turn:b.example.org?transport=tcp', 'turn:a.example.org?transport=tcp'],
+    username: 'test',
+  })
+  assert.equal(config.iceServers[1].urls.length, 2)
+  assert.deepEqual(peerOptions(), {})
 })
