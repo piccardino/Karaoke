@@ -35,12 +35,21 @@ export function react(value) {
   intensity = value
 }
 
+let guestMode = false
+export function guestVisual(enabled) {
+  if (guestMode === enabled) return
+  guestMode = enabled
+  const holder = document.querySelector(enabled ? '#phoneMic' : '.hero')
+  holder.prepend(canvas, stage)
+  resize()
+}
+
 function ribbons() {
   ctx.clearRect(0, 0, w, h)
-  const mobile = w < 760
-  const p = mobile ? 0.56 : 0.764
+  const mobile = guestMode || w < 760
+  const p = guestMode ? 0.5 : mobile ? 0.56 : 0.764
   const s = mobile ? 0.73 : 1
-  const top = mobile ? 0.275 : 0.51
+  const top = guestMode ? 0.48 : mobile ? 0.275 : 0.51
   ctx.globalCompositeOperation = 'lighter'
   for (let layer = 0; layer < 2; layer++) {
     const color = ctx.createLinearGradient(0, 0, w, 0)
@@ -247,6 +256,7 @@ function paint() {
       -0.71 + 0.035 * Math.cos(phase * 0.8),
       'ZXY',
     )
+    mic.scale.setScalar(guestMode ? 1 + energy * 0.06 : 1)
     mic.position.y = 0.12 + 0.08 * Math.sin(phase * 1.3)
     renderer.render(scene, camera)
   }
@@ -260,6 +270,8 @@ function frame(now) {
   paint()
 }
 document.body.classList.toggle('still', !animated)
-new ResizeObserver(resize).observe(canvas)
+const observer = new ResizeObserver(resize)
+observer.observe(canvas)
+observer.observe(stage)
 model().catch(() => stage.classList.add('fallback'))
 requestAnimationFrame(frame)

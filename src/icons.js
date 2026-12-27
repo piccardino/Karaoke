@@ -1,4 +1,7 @@
 const paths = {
+  expand: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5',
+  shrink: 'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5',
+  external: 'M14 4h6v6M20 4 10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5',
   home: 'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z',
   list: 'M3 5h14M3 11h10M3 17h6m9 0V9l4 1m-4 7a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0',
   heart: 'M20 5c-2-2-6-2-8 1C10 3 6 3 4 5c-3 3-2 7 0 9l8 7 8-7c2-2 3-6 0-9Z',

@@ -37,3 +37,36 @@ test('stale or invalid frequencies and disabled microphones never earn points', 
   assert.equal(round.singers.get('id').score.sung, 0)
   assert.equal(round.finish()[0].result, null)
 })
+
+test('live view highlights recent voices, preserves duets and drops stale or muted highlights', () => {
+  const round = new Session()
+  round.join('a', 'Alex')
+  round.join('b', 'Sam')
+  round.join('c', 'Spectator')
+  round.setMic('a', true)
+  round.setMic('b', true)
+  for (let t = 0; t < 2000; t += 100) {
+    round.read('b', 330, t)
+    round.sample(330, t)
+  }
+  assert.deepEqual(
+    round.live(2000, true).map((s) => [s.name, s.singing, s.points]),
+    [
+      ['Sam', true, 100],
+      ['Alex', false, null],
+    ],
+  )
+  round.read('a', 300, 2100)
+  assert.equal(round.live(2100, true).filter((s) => s.singing).length, 2)
+  assert.equal(
+    round.live(2100, false).some((s) => s.singing),
+    false,
+  )
+  round.setMic('a', false)
+  assert.equal(
+    round.live(2600, true).some((s) => s.singing),
+    false,
+  )
+  round.reset()
+  assert.equal(round.live(2700, true)[0].points, null)
+})

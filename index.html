@@ -65,7 +65,10 @@
           </div>
         </div>
         <div class="wrap shortcuts">
-          <h2>Accesso rapido</h2>
+          <div class="row spread quickHeading">
+            <h2>Accesso rapido</h2>
+            <button class="outline" id="catalog" data-icon="list">Basi KaraFun</button>
+          </div>
           <div class="cards">
             <button data-action="room">
               <span class="tile" data-icon="qr"></span
@@ -91,19 +94,50 @@
         <div class="row spread">
           <button data-action="home" data-icon="back">Home</button>
           <div class="row">
+            <button
+              id="wideMic"
+              class="outline icon"
+              data-action="toggleMic"
+              data-icon="mic"
+              aria-pressed="false"
+              aria-label="Attiva microfono"
+              title="Attiva microfono"
+            ></button>
+            <button
+              id="wide"
+              class="outline icon"
+              data-icon="expand"
+              aria-label="Schermo intero"
+              title="Schermo intero"
+              aria-pressed="false"
+            ></button>
             <button id="like" class="icon" data-icon="heart" aria-label="Preferiti"></button>
-            <button data-action="room" class="outline" data-icon="qr" id="liveRoom">Stanza</button>
+            <button data-action="room" class="outline" data-icon="qr" id="liveRoom" aria-label="Stanza">
+              Stanza
+            </button>
           </div>
         </div>
         <h2 id="track"></h2>
+        <div id="liveScores" aria-label="Punteggi in diretta" hidden></div>
         <div class="stage">
           <div class="deck">
             <div id="video" hidden></div>
+            <div id="outside" hidden>
+              <strong>Base su KaraFun</strong>
+              <a class="primary" id="provider" data-icon="external" target="_blank" rel="noopener noreferrer"
+                >Apri su KaraFun</a
+              >
+              <small
+                >Avvia la base e regola la voce su KaraFun. Qui premi Play a inizio brano e Termina alla fine.
+                Mantieni questa pagina attiva per il punteggio.</small
+              >
+              <button id="instead" data-icon="youtube">Cerca su YouTube</button>
+            </div>
             <div id="record" hidden>
               <div class="vinyl"><img src="src/logo.svg" alt="" /></div>
             </div>
             <div class="timeline">
-              <span id="elapsed">0:00</span
+              <small id="timerLabel" hidden>Timer punteggio</small> <span id="elapsed">0:00</span
               ><input
                 id="seek"
                 aria-label="Posizione"
@@ -142,6 +176,7 @@
               <button id="alternate" class="outline" hidden></button>
             </div>
             <button id="findBase" hidden data-icon="youtube">Cerca versione karaoke</button>
+            <button id="otherCatalog" hidden data-icon="list">Cerca su KaraFun</button>
           </div>
           <div class="lyrics panel">
             <div class="row spread">
@@ -158,15 +193,18 @@
           <button class="primary" data-action="finish" data-icon="flag">Termina</button>
         </div>
       </section>
-      <section id="phone" class="wrap page" hidden>
-        <small id="codeLabel" class="eyebrow"></small>
-        <h2 id="phoneTitle">In attesa del brano</h2>
-        <div id="phoneLines" class="lines"></div>
-        <button class="primary" data-action="toggleMic" data-icon="mic">Attiva microfono</button>
-        <p class="reading"></p>
-        <div id="phoneScores"></div>
-        <small>Il microfono invia solo l’altezza della voce. Tieni lo schermo acceso.</small>
-        <button data-action="leave" data-icon="exit">Esci dalla stanza</button>
+      <section id="phone" hidden>
+        <button
+          id="leavePhone"
+          class="icon"
+          data-action="leave"
+          data-icon="exit"
+          aria-label="Esci dalla stanza"
+        ></button>
+        <button id="phoneMic" data-action="toggleMic" aria-pressed="false">
+          <span id="micCaption">Tocca per attivare</span>
+        </button>
+        <div id="phoneScores" hidden></div>
       </section>
     </main>
     <dialog id="dialog" aria-labelledby="modalTitle">
