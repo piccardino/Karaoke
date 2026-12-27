@@ -658,6 +658,23 @@ input[type='range'] {
 .slider span {
   min-width: 98px;
 }
+#voiceValue {
+  width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#versions {
+  margin: 14px 0 6px;
+  padding: 14px;
+  background: #211a31;
+  border-radius: 14px;
+  display: grid;
+  gap: 10px;
+}
+#alternate {
+  justify-content: center;
+  font-size: 14px;
+}
 #findBase {
   color: var(--accent);
   margin: auto;

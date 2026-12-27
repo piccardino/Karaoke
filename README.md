@@ -23,16 +23,24 @@ Apri [localhost sulla porta 3000](http://localhost:3000). Per i telefoni usa un 
 
 La schermata della stanza indica quali microfoni sono accesi. Se PeerJS perde il servizio di segnalazione, l’app prova a riconnettersi mantenendo i canali già aperti. Se il collegamento dati si interrompe durante il canto, rientra dalla stessa scheda, senza ricaricarla, e riattiva il microfono. Se la stanza e il brano sono ancora attivi, l’host recupera il punteggio tramite un identificativo casuale temporaneo. Il tempo trascorso fuori dalla stanza conta come assenza.
 
+## Base karaoke automatica
+
+Con l’opzione attiva, la ricerca per titolo dà precedenza alle versioni karaoke. Per un link YouTube, un preferito o un brano in scaletta, l’app cerca una versione alternativa con lo stesso titolo e artista quando il player fornisce i metadati. L’app usa le descrizioni dei video per riconoscere le basi. Alcune contengono cori o una voce guida.
+
+Se trova una corrispondenza prima dell’avvio, apre la base e mostra **Torna all’originale**. Se stai già cantando, propone **Passa alla base** senza interromperti. Il cambio apre l’altro video dall’inizio e azzera il punteggio del turno. Se i dati sono incerti o il servizio non risponde, rimane l’originale. Puoi usare **Cerca versione karaoke** o disattivare l’opzione nella home.
+
 ## Audio e valutazione
 
 | Sorgente | Controllo voce | Punteggio |
 | --- | --- | --- |
-| YouTube | Volume del player ufficiale e ricerca di versioni karaoke | Canto libero |
-| File stereo | Attenuazione approssimata del centro nella banda vocale. Può ridurre anche alcuni strumenti | Canto libero |
+| YouTube | Player ufficiale e selezione di un video karaoke alternativo | Canto libero |
+| File stereo | Filtro stereo in tempo reale. Può ridurre anche strumenti al centro | Canto libero |
 | File mono | Volume generale | Canto libero |
 | Base strumentale e voce isolata | Volume indipendente della voce, anche a zero | Confronto con la voce guida |
 
-Per il confronto carica due file locali già allineati allo stesso istante iniziale. La voce guida deve essere monofonica, preferibilmente pulita e senza cori. L’analisi usa il primo canale. Il limite complessivo è 125 MB e il browser decodifica l’audio in memoria. Chiudendo il player vengono rilasciati i riferimenti ai file. YouTube rimane nel player ufficiale, senza download, estrazione o cache dell’audio.
+In **Carica brano**, l’opzione **Riduci la voce all’apertura** imposta il cursore al 20% su stereo e tracce separate. Con un file stereo, il filtro confronta canali e frequenze su finestre di 1024 campioni per attenuare il centro nella banda vocale. Il valore esprime la regolazione del filtro, senza garantire una precisa percentuale di voce residua. A 100% il mix è integro. Se AudioWorklet non è disponibile, viene usato un filtro centrale più semplice.
+
+Per il confronto carica due file locali già allineati allo stesso istante iniziale. La voce guida deve essere monofonica, preferibilmente pulita e senza cori. L’analisi usa il primo canale. Il limite complessivo è 125 MB e il browser decodifica l’audio in memoria. L’app non crea copie audio su disco. Home, cambio brano e uscita dalla pagina rilasciano i riferimenti ai file e fermano il filtro. I file originali sul dispositivo rimangono intatti. YouTube rimane nel player ufficiale, senza download, estrazione o cache dell’audio.
 
 Ogni 100 ms il rilevatore YIN cerca una frequenza nel segnale del microfono. Con la guida il voto considera la distanza dalla nota di riferimento, accetta altre ottave e ignora le pause della guida. Due semitoni di errore azzerano il credito del singolo campione. In canto libero misura la stabilità tra campioni consecutivi e, se possibile, esclude pause indicate nel testo. In questo caso una nota fissa può ottenere un voto elevato. Il voto non certifica la melodia, il ritmo o le parole cantate.
 
