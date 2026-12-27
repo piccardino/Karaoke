@@ -1,9 +1,10 @@
 import { icons, icon } from './icons.js'
 import { motion, setMotion, react, guestVisual } from './visualizer.js'
 import { config, connect, makeQR } from './room.js'
-import { microphone, localPlayer } from './audio.js'
+import { practiceView } from './practice.js'
+import { microphone, localPlayer, catalogPlayer } from './audio.js'
 import { isBacking, matchBacking } from './backing.js'
-import { catalogUrl, shelves, filterPicks, manualTimer } from './catalog.js'
+import { picks, ranges, filterPicks } from './catalog.js'
 import { note } from './pitch.js'
 import { Session } from './session.js'
 import { metadata, parseLRC, lookup, lineAt, wordAt } from './lyrics.js'
@@ -200,15 +201,30 @@ const singers = round.singers,
 let favorites = []
 try {
   const saved = JSON.parse(localStorage.favorites || '[]')
-  if (Array.isArray(saved)) favorites = saved.filter((item) => /^[\w-]{11}$/.test(item?.id))
+  if (Array.isArray(saved))
+    favorites = saved
+      .map((item) =>
+        item?.seed
+          ? picks.find((s) => s.seed === item.seed)
+          : /^[\w-]{11}$/.test(item?.id)
+            ? { id: item.id, title: item.title, artist: item.artist }
+            : null,
+      )
+      .filter(Boolean)
 } catch {
   /* Private browsing can disable storage. */
 }
-const isFavorite = (song) => favorites.some((v) => v.id === song.id)
+const sameSong = (a, b) => (a.seed ? a.seed === b.seed : !!a.id && a.id === b.id)
+const isFavorite = (song) => favorites.some((v) => sameSong(v, song))
 function favorite(song) {
   favorites = isFavorite(song)
-    ? favorites.filter((v) => v.id !== song.id)
-    : [...favorites, { id: song.id, title: song.title, artist: song.artist }]
+    ? favorites.filter((v) => !sameSong(v, song))
+    : [
+        ...favorites,
+        song.seed
+          ? { seed: song.seed, title: song.title, artist: song.artist }
+          : { id: song.id, title: song.title, artist: song.artist },
+      ]
   try {
     localStorage.favorites = JSON.stringify(favorites)
   } catch {
@@ -229,7 +245,7 @@ function collection(title, items) {
       ? ''
       : '<p>' +
           (isSaved
-            ? 'Premi il cuore su un video per salvarlo qui.'
+            ? 'Premi il cuore su un brano per salvarlo qui.'
             : isQueue
               ? 'Usa il pulsante + nei risultati per aggiungere brani.'
               : 'Nessun video disponibile.') +
@@ -239,9 +255,11 @@ function collection(title, items) {
     const row = document.createElement('div')
     row.className = 'item'
     row.innerHTML =
-      '<button><img alt="" src="https://i.ytimg.com/vi/' +
-      encodeURIComponent(song.id) +
-      '/default.jpg"><span>' +
+      '<button>' +
+      (song.seed
+        ? icon('list')
+        : '<img alt="" src="https://i.ytimg.com/vi/' + encodeURIComponent(song.id) + '/default.jpg">') +
+      '<span>' +
       escape(song.title) +
       '</span></button>' +
       '<button class="icon" aria-label="' +
@@ -284,94 +302,84 @@ $('like').onclick = () => favorite(track)
 
 function showCatalog(initial = '') {
   modal(
-    'Basi KaraFun',
-    '<form id="catalogForm" action="https://www.karafun.it/search/" method="get" target="_blank" rel="noopener noreferrer">' +
-      '<input type="search" maxlength="160" name="query" id="catalogQuery" placeholder="Titolo o artista" aria-label="Titolo o artista su KaraFun">' +
-      '<button class="primary" type="submit" data-icon="external">Cerca</button></form>' +
-      '<small>La ricerca completa e l’audio si aprono su KaraFun. Alcuni brani richiedono un abbonamento. Tocca un titolo per preparare il punteggio qui.</small>' +
-      '<div class="row shelves" id="shelves"></div>' +
+    'Basi libere',
+    '<small>31 basi J-pop · Keynata Commons · CC0. Segui il piano o importa un testo. Dal player puoi scaricare la base in WAV.</small>' +
+      '<input type="search" maxlength="160" id="catalogQuery" placeholder="Cerca per titolo o BPM" aria-label="Cerca nelle basi libere">' +
+      '<div class="row shelves" id="shelves" aria-label="Velocità in BPM"></div>' +
       '<div id="catalogSongs"></div>' +
-      '<div class="row catalogOptions"><a class="outline" id="allSongs" target="_blank" rel="noopener noreferrer"></a>' +
-      '<button class="outline" id="scoreQuery" hidden data-icon="mic">Prepara il turno</button>' +
-      '<button class="outline" id="ytQuery" hidden data-icon="youtube">YouTube</button></div>',
+      '<button id="ytQuery" class="outline" data-icon="youtube" hidden>Cerca su YouTube</button>',
   )
   const field = $('catalogQuery')
   field.value = /^https?:/i.test(initial) ? '' : initial.slice(0, 160)
-  let shelf = 0
-  function prepare(song) {
-    select({
-      title: [song.artist, song.title].filter(Boolean).join(' - '),
-      sourceMeta: { artist: song.artist, title: song.title },
-      external: song.url,
-    })
-  }
+  let range = 0
   function render() {
     const q = field.value.trim()
-    const songs = filterPicks(q, shelf)
-    $('shelves').hidden = !!q
+    const songs = filterPicks(q, range)
     Array.from($('shelves').children).forEach((btn, i) =>
-      btn.setAttribute('aria-pressed', String(i === shelf)),
+      btn.setAttribute('aria-pressed', String(i === range)),
     )
-    $('allSongs').hidden = !!q
-    $('allSongs').href = shelves[shelf].url
-    $('allSongs').textContent = 'Tutta la selezione · ' + shelves[shelf].label
-    $('allSongs').insertAdjacentHTML('beforeend', icon('external'))
-    $('scoreQuery').hidden = $('ytQuery').hidden = !q
+    $('ytQuery').hidden = !q
     const list = $('catalogSongs')
     list.replaceChildren()
-    if (!songs.length)
+    if (!songs.length) {
       list.innerHTML =
-        '<small>Nessuna corrispondenza tra i brani in evidenza. Premi Cerca per vedere tutto il catalogo.</small>'
+        '<small>Nessuna base corrisponde alla ricerca.</small><button class="outline">Mostra tutte</button>'
+      list.querySelector('button').onclick = () => {
+        range = 0
+        field.value = ''
+        render()
+      }
+    }
     for (const song of songs) {
       const row = document.createElement('div')
       row.className = 'item'
       row.innerHTML =
-        '<button>' +
-        icon('mic') +
-        '<span>' +
+        '<button><span class="listen">' +
+        icon('play') +
+        '</span><span>' +
         escape(song.title) +
         '<small>' +
-        escape(song.artist) +
+        song.bpm +
+        ' BPM · ' +
+        clock(song.duration) +
         '</small></span></button>' +
-        '<a target="_blank" rel="noopener noreferrer">KaraFun' +
-        icon('external') +
-        '</a>'
-      row.firstElementChild.onclick = () => prepare(song)
-      row.lastElementChild.href = song.url
-      row.lastElementChild.ariaLabel = 'Apri ' + song.title + ' su KaraFun, nuova scheda'
+        '<button class="icon" aria-label="Aggiungi alla scaletta">' +
+        icon('plus') +
+        '</button>' +
+        '<button class="icon" aria-label="Preferiti">' +
+        icon('heart') +
+        '</button>'
+      const [play, add, like] = row.children
+      play.onclick = () => select({ ...song })
+      add.onclick = () => {
+        queue.push({ ...song })
+        updateCount()
+        add.innerHTML = icon('check')
+      }
+      like.classList.toggle('liked', isFavorite(song))
+      like.onclick = () => {
+        favorite(song)
+        like.classList.toggle('liked', isFavorite(song))
+      }
       list.append(row)
     }
     list.scrollTop = 0
   }
-  for (const [i, group] of shelves.entries()) {
-    const tab = document.createElement('button')
-    tab.textContent = group.label
-    tab.onclick = () => {
-      shelf = i
+  for (const [i, label] of ranges.entries()) {
+    const btn = document.createElement('button')
+    btn.textContent = label
+    btn.onclick = () => {
+      range = i
       render()
     }
-    $('shelves').append(tab)
+    $('shelves').append(btn)
   }
   field.oninput = render
-  $('catalogForm').onsubmit = (e) => {
-    const q = field.value.trim()
-    if (!q || /^https?:/i.test(q)) {
-      e.preventDefault()
-      notice('Inserisci il titolo o il nome di un artista.')
-    }
-  }
-  $('scoreQuery').onclick = () => {
-    const q = field.value.trim()
-    if (!q || /^https?:/i.test(q)) return notice('Usa un titolo o un artista.')
-    prepare({ ...metadata(q), url: catalogUrl(q) })
-  }
   $('ytQuery').onclick = () => find(field.value.trim())
   render()
 }
 $('catalog').onclick = () => showCatalog($('query').value.trim())
-const trackQuery = () => [track.meta.artist, track.meta.title].filter(Boolean).join(' ')
-$('otherCatalog').onclick = () => showCatalog(track.title === 'Video YouTube' ? '' : trackQuery())
-$('instead').onclick = () => find(trackQuery(), true)
+$('otherCatalog').onclick = () => showCatalog()
 
 async function find(q, manual = false) {
   const id = videoId(q)
@@ -526,7 +534,12 @@ function clearFiles() {
 dialog.addEventListener('close', () => {
   if (!dialog.open) clearFiles()
 })
+let drawPractice, idleSince
 function resetTrack() {
+  drawPractice = idleSince = undefined
+  $('practice').hidden = $('saveBase').hidden = true
+  $('textLabel').textContent = 'Testo'
+  $('lines').hidden = false
   session?.abort()
   lyricsRequest?.abort()
   player?.destroy()
@@ -545,7 +558,7 @@ function resetTrack() {
   lyricKey = previousPlaying = undefined
   finished = false
   round.reset()
-  $('player').classList.remove('withText')
+  $('player').classList.remove('withText', 'practicing')
   $('scores').replaceChildren()
   displayLive()
   $('lines').replaceChildren()
@@ -556,9 +569,6 @@ function resetTrack() {
   $('seek').disabled = true
   $('play').innerHTML = icon('play')
   $('voiceRow').hidden = $('findBase').hidden = $('otherCatalog').hidden = true
-  $('outside').hidden = $('timerLabel').hidden = true
-  $('provider').removeAttribute('href')
-  $('seek').hidden = $('duration').hidden = $('volume').parentElement.hidden = false
   $('record').classList.remove('playing')
 }
 async function select(song, { auto = false, other, original } = {}) {
@@ -571,23 +581,18 @@ async function select(song, { auto = false, other, original } = {}) {
   const { signal } = session
   page('player')
   $('track').textContent = song.title
-  $('like').hidden = !song.id
+  $('like').hidden = !song.id && !song.seed
   $('like').classList.toggle('liked', isFavorite(song))
   $('video').hidden = !song.id
-  const external =
-    !song.id && typeof song.external === 'string' && song.external.startsWith('https://www.karafun.it/')
-  $('record').hidden = !!song.id || external
-  if (external) {
-    $('outside').hidden = $('timerLabel').hidden = false
-    $('provider').href = song.external
-    $('seek').hidden = $('duration').hidden = $('volume').parentElement.hidden = true
-  }
+  $('record').hidden = !!song.id
+  $('otherCatalog').hidden = !song.seed
+
   if (other) offerVersion(song, other, original)
-  $('status').textContent = 'Caricamento…'
+  $('status').textContent = song.seed ? 'Preparo la base e la guida…' : 'Caricamento…'
   sendState()
   try {
-    const current = external
-      ? manualTimer()
+    const current = song.seed
+      ? await catalogPlayer(song.seed, finish, signal)
       : song.id
         ? await embed(song, $('video'), signal, finish, notice)
         : await localPlayer(song.file, song.guide, finish, signal)
@@ -601,33 +606,39 @@ async function select(song, { auto = false, other, original } = {}) {
     delete song.file
     delete song.guide
     delete song.lrc
-    $('status').textContent = song.id
-      ? e.message
-      : 'Impossibile leggere l’audio. Prova con un MP3 o WAV valido.'
+    $('status').textContent = song.seed
+      ? 'Base non disponibile. Riapri le basi libere e riprova.'
+      : song.id
+        ? e.message
+        : 'Impossibile leggere l’audio. Prova con un MP3 o WAV valido.'
     return
   }
   delete song.file
   delete song.guide
   $('play').disabled = false
   displayLive()
-  $('seek').disabled = external
+  $('seek').disabled = false
   $('track').textContent = song.title
   song.meta = song.sourceMeta || metadata(song.title, song.artist)
-  $('otherCatalog').hidden = $('findBase').hidden = !song.id
+  $('otherCatalog').hidden = !song.id && !song.seed
+  $('findBase').hidden = !song.id
   const guided = player.mode === 'guide'
-  $('voiceRow').hidden = !!song.id || external
+  $('voiceRow').hidden = !!song.id
   $('voice').disabled = player.mode === 'mono'
-  $('voice').value = song.reduce && !$('voice').disabled ? 20 : 100
+  $('voice').value = song.seed ? 55 : song.reduce && !$('voice').disabled ? 20 : 100
   $('voiceValue').textContent = $('voice').value + '%'
-  $('vLabel').innerHTML =
-    icon('mic') + (guided ? 'Voce' : player.mode === 'adaptive' ? 'Voce stimata' : 'Centro')
-  $('voiceNote').textContent = guided
-    ? 'Voce separata · Punteggio per intonazione'
-    : player.mode === 'mono'
-      ? 'Il file mono non ha un centro stereo da attenuare.'
-      : player.mode === 'adaptive'
-        ? 'Filtro stereo attivo. Anche gli strumenti centrali possono attenuarsi. Al 100% ascolti il mix originale.'
-        : 'Filtro stereo di base. Riduce anche gli strumenti al centro.'
+  $('vLabel').innerHTML = song.seed
+    ? icon('list') + 'Guida'
+    : icon('mic') + (guided ? 'Voce' : player.mode === 'adaptive' ? 'Voce stimata' : 'Centro')
+  $('voiceNote').textContent = song.seed
+    ? 'Regola il piano guida. Anche a zero il punteggio segue la melodia.'
+    : guided
+      ? 'Voce separata · Punteggio per intonazione'
+      : player.mode === 'mono'
+        ? 'Il file mono non ha un centro stereo da attenuare.'
+        : player.mode === 'adaptive'
+          ? 'Filtro stereo attivo. Anche gli strumenti centrali possono attenuarsi. Al 100% ascolti il mix originale.'
+          : 'Filtro stereo di base. Riduce anche gli strumenti al centro.'
   player.volume?.($('volume').value / 100)
   player.voice?.($('voice').value / 100)
   if (song.id) autoBacking(song, signal)
@@ -635,12 +646,24 @@ async function select(song, { auto = false, other, original } = {}) {
     const file = song.lrc
     delete song.lrc
     await readText(file)
-  } else if (external)
-    $('status').textContent = 'Timer manuale · Importa un LRC o cerca il testo da Sincronizza.'
-  else if (song.id && song.title !== 'Video YouTube') loadText()
+  } else if (song.seed) {
+    drawPractice = practiceView(player.melody)
+    $('saveBase').hidden = false
+    $('status').textContent = 'Segui le note sulla linea bianca. Puoi importare il tuo testo da Sincronizza.'
+  } else if (song.id && song.title !== 'Video YouTube') loadText()
   else if (song.id) $('status').textContent = 'Avvia il video per riconoscere il brano.'
   else $('status').textContent = 'Importa un LRC o cerca il testo da Sincronizza.'
   tick()
+}
+$('saveBase').onclick = () => {
+  if (!player?.exportBase) return
+  const link = document.createElement('a')
+  link.download = track.title + ' - Base.wav'
+  link.href = URL.createObjectURL(player.exportBase())
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000)
 }
 $('volume').oninput = (e) => player?.volume?.(e.target.value / 100)
 $('voice').oninput = (e) => {
@@ -782,7 +805,7 @@ function summary(rows, guided) {
   return (
     '<small>' +
     (guided
-      ? 'Intonazione rispetto alla voce guida, anche in un’altra ottava, e presenza.'
+      ? 'Intonazione rispetto alla melodia guida, anche in un’altra ottava, e presenza.'
       : 'Canto libero · Stima di stabilità e presenza della voce. Senza guida non si verifica la melodia.') +
     '</small>' +
     (rows.length
@@ -851,8 +874,7 @@ function tick() {
   }
   if (playing !== previousPlaying) {
     $('play').innerHTML = icon(playing ? 'pause' : 'play')
-    $('play').ariaLabel =
-      player.mode === 'external' ? (playing ? 'Pausa timer' : 'Avvia timer') : playing ? 'Pausa' : 'Riproduci'
+    $('play').ariaLabel = playing ? 'Pausa' : 'Riproduci'
     $('record').classList.toggle('playing', playing)
     previousPlaying = playing
     keepScreen()
@@ -864,9 +886,15 @@ function tick() {
   $('duration').textContent = clock(duration)
   $('seek').max = duration || 1
   if (!$('seek').matches(':active')) $('seek').value = Math.min(time, duration || 1)
+  const practice = !!drawPractice && !lines.length && !plain
+  if (practice) drawPractice(time)
   const view = lyricWindow(time + shift)
   if (view.key !== lyricKey) {
-    $('player').classList.toggle('withText', !!(lines.length || plain))
+    $('player').classList.toggle('practicing', practice)
+    $('practice').hidden = !practice
+    $('lines').hidden = practice
+    $('textLabel').textContent = practice ? 'Melodia' : 'Testo'
+    $('player').classList.toggle('withText', !!(practice || lines.length || plain))
     lyricKey = view.key
     displayLines($('lines'), view.rows, plain, view.word)
     sendState()
@@ -1178,6 +1206,14 @@ setInterval(() => {
   }
   if (mic) round.read('host', hz, performance.now())
   if (player) {
+    if (track.seed && !player.playing()) {
+      idleSince ??= Date.now()
+      if (Date.now() - idleSince >= 30 * 60 * 1000) {
+        home()
+        notice('Base liberata dopo 30 minuti di inattività.')
+        return
+      }
+    } else idleSince = undefined
     tick()
     if (!finished && player.playing() && (singers.size || round.disconnected.size)) {
       const time = player.time()

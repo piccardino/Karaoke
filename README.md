@@ -18,7 +18,7 @@ Apri [localhost sulla porta 3000](http://localhost:3000). Per i telefoni usa un 
 
 1. Premi **Crea stanza** e mostra il QR. In alternativa usa **Unisciti** e il codice a otto cifre. La stanza ammette fino a 12 ospiti. Condividi il codice solo con i partecipanti.
 2. Ogni ospite sceglie un nome e tocca il microfono per accenderlo o spegnerlo. Mantieni aperte le pagine. Dove supportato, l’app chiede di tenere lo schermo acceso durante la riproduzione e quando il microfono è attivo. Per provare da solo puoi attivare il microfono direttamente nel player.
-3. Cerca un titolo su YouTube, incolla un link oppure apri **Basi KaraFun** o **Carica brano**. Usa **Sincronizza** per correggere titolo e artista, cercare su LRCLIB o importare un LRC. Il tasto + anticipa le righe di 250 ms, il tasto − le ritarda. Se il file Enhanced LRC include i tempi delle parole, la parola corrente viene evidenziata sullo schermo principale. Se manca un testo temporizzato, il testo semplice si legge a scorrimento solo sull’host.
+3. Cerca un titolo su YouTube, incolla un link oppure apri **Basi libere** o **Carica brano**. Usa **Sincronizza** per correggere titolo e artista, cercare su LRCLIB o importare un LRC. Il tasto + anticipa le righe di 250 ms, il tasto − le ritarda. Se il file Enhanced LRC include i tempi delle parole, la parola corrente viene evidenziata sullo schermo principale. Se manca un testo temporizzato, il testo semplice si legge a scorrimento solo sull’host.
 4. Avvia il brano. Il risultato compare alla fine o con **Termina**. Chi ascolta senza attivare il microfono resta fuori dalla classifica. I risultati restano fissi anche se un ospite esce. I microfoni si spengono al termine. Riattivali per un altro giro. La stanza resta aperta finché l’host la chiude o si disconnette.
 
 ## Schermo intero dell’host
@@ -35,18 +35,20 @@ Con l’opzione attiva, la ricerca per titolo dà precedenza alle versioni karao
 
 Se trova una corrispondenza prima dell’avvio, apre la base e mostra **Torna all’originale**. Se stai già cantando, propone **Passa alla base** senza interromperti. Il cambio apre l’altro video dall’inizio e azzera il punteggio del turno. Se i dati sono incerti o il servizio non risponde, rimane l’originale. Puoi usare **Cerca versione karaoke** o disattivare l’opzione nella home.
 
-## Basi KaraFun
+## Basi libere
 
-YouTube resta la ricerca predefinita. Con **Basi KaraFun** puoi scegliere tra 30 titoli in cinque categorie o cercare nel [catalogo italiano](https://www.karafun.it/karaoke/). Il pulsante **Cerca** apre il sito ufficiale in una nuova scheda. L’accesso completo richiede un abbonamento a KaraFun.
+YouTube resta la ricerca predefinita. In **Basi libere** trovi 31 brani strumentali J-pop di [Keynata Commons](src/tracks/README.md) pubblicati con CC0. Sono esercizi musicali con titoli italiani scelti per questa app. Puoi cercarli per titolo, numero o BPM, salvarli nei preferiti e aggiungerli alla stessa scaletta dei video.
 
-Tocca un titolo oppure inserisci una ricerca e premi **Prepara il turno**. Apri la base e regola la voce su KaraFun. Lascia Karaoke Night in primo piano sull’host, preferibilmente riproducendo la base su un secondo dispositivo. Premi Play in Karaoke Night quando parte il brano, metti in pausa il timer durante le interruzioni e premi **Termina** alla fine. Il timer è manuale e indipendente da KaraFun. Un eventuale LRC segue il timer. Karaoke Night non riceve audio né credenziali da KaraFun.
+Tocca un titolo per aprirlo nel player. Segui la linea bianca e canta la nota indicata. Nelle introduzioni e nelle pause lunghe vedi un conto alla rovescia. Il cursore **Guida** regola solo il pianoforte che esegue la melodia. A zero il confronto con le note MIDI resta attivo. I brani non includono parole. Per cantare un testo tuo, carica un LRC o TXT da **Sincronizza**.
+
+Il lettore carica dal sito solo il MIDI selezionato e prepara l’audio sul dispositivo. Tornando alla home, cambiando brano, uscendo dalla pagina o dopo 30 minuti di pausa il lettore libera la base. Se il browser sospende la scheda, il controllo della pausa riprende alla riattivazione. **Scarica base WAV** conserva sul dispositivo una copia strumentale senza guida, in formato PCM mono a 24 kHz e 16 bit. La copia salvata esplicitamente resta tra i download.
 
 ## Audio e valutazione
 
 | Sorgente | Controllo voce | Punteggio |
 | --- | --- | --- |
 | YouTube | Player ufficiale e selezione di un video karaoke alternativo | Canto libero |
-| KaraFun | Volume della voce sul servizio esterno, quando disponibile | Canto libero con timer manuale |
+| Basi libere | Pianoforte guida separato | Intonazione rispetto alle note MIDI e presenza |
 | File stereo | Filtro stereo in tempo reale. Può ridurre anche strumenti al centro | Canto libero |
 | File mono | Volume generale | Canto libero |
 | Base strumentale e voce isolata | Volume indipendente della voce, anche a zero | Confronto con la voce guida |
@@ -62,6 +64,6 @@ Il risultato moltiplica la precisione media per la radice della frazione di camp
 ## Dati e servizi
 
 - L’analisi del microfono avviene nel dispositivo. Durante il canto vengono inviati i valori di frequenza. I partecipanti ricevono titolo, righe sincronizzate correnti, nomi e risultati. I file e le registrazioni vocali non vengono inviati al server.
-- I preferiti YouTube e la preferenza di movimento rimangono nel browser. La scaletta è temporanea. La ricerca integrata usa un Worker Cloudflare o il server Node. La chiave rimane sul server. La configurazione è descritta in [DEPLOY.md](DEPLOY.md).
-- Per i video la ricerca del testo interroga LRCLIB automaticamente. Per file locali la richiesta parte solo su scelta dell’utente. Il confronto usa titolo, artista, qualità delle temporizzazioni e distanza dalla durata del player, quando nota. Alcuni video con intro, live o montaggi richiedono un LRC dedicato.
+- I preferiti YouTube, quelli delle basi libere e la preferenza di movimento rimangono nel browser. La scaletta è temporanea. La ricerca integrata usa un Worker Cloudflare o il server Node. La chiave rimane sul server. La configurazione è descritta in [DEPLOY.md](DEPLOY.md).
+- Per i video la ricerca del testo interroga LRCLIB automaticamente. Per file locali e basi libere la richiesta parte solo su scelta dell’utente. Il confronto usa titolo, artista, qualità delle temporizzazioni e distanza dalla durata del player, quando nota. Alcuni video con intro, live o montaggi richiedono un LRC dedicato.
 - Riferimenti tecnici consultati per il confronto dei metadati [Metrolist, provider LRCLIB](https://github.com/MetrolistGroup/Metrolist/blob/main/shared/src/commonMain/kotlin/com/metrolist/shared/api/lyrics/LrcLibLyricsProvider.kt) e [LRCLIB](https://lrclib.net/docs).
