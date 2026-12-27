@@ -1,10 +1,14 @@
 // YIN with cumulative mean normalization, a noise gate and parabolic refinement.
 export function pitch(samples, rate) {
+  return yin(samples, rate, 0.008, 0.16, 70)
+}
+
+function yin(samples, rate, gate, threshold, minimum) {
   const size = samples.length >> 1
   let energy = 0
   for (let i = 0; i < size; i++) energy += samples[i] ** 2
-  if (energy / size < 0.000064) return 0
-  const max = Math.min(size - 1, Math.ceil(rate / 70))
+  if (!size || energy / size < gate ** 2) return 0
+  const max = Math.min(size - 1, Math.ceil(rate / minimum) + 1)
   const diff = new Float32Array(max + 1)
   let sum = 0
   for (let lag = 1; lag <= max; lag++) {
@@ -13,12 +17,46 @@ export function pitch(samples, rate) {
     sum += d
     diff[lag] = sum ? (lag * d) / sum : 1
     const t = lag - 1
-    if (t < rate / 1050 || diff[t] > 0.16 || diff[t] > diff[lag]) continue
+    if (t < rate / 1050 || diff[t] > threshold || diff[t] > diff[lag]) continue
     const curvature = diff[t - 1] + diff[lag] - 2 * diff[t]
     const delta = curvature ? (diff[t - 1] - diff[lag]) / (2 * curvature) : 0
-    return rate / (t + delta)
+    const hz = rate / (t + delta)
+    return hz >= minimum && hz <= 1050 ? hz : 0
   }
   return 0
+}
+
+// Two overlapping looks at the last 85 ms. Prefer the latest vowel, but
+// recover short voiced sounds between ticks. Never carry pitch into a new tick.
+export const voiceGate = 0.002
+export function voiceDetector(rate) {
+  const stride = Math.max(1, Math.floor(rate / 16000))
+  const reduced = rate / stride
+  const buffer = new Float32Array(Math.round(reduced * 0.085))
+  const span = Math.round(reduced * 0.05)
+  const recent = buffer.subarray(-span)
+  const early = buffer.subarray(0, span)
+  const required = buffer.length * stride
+  return {
+    required,
+    level: 0,
+    read(samples) {
+      let energy = 0
+      let index = samples.length - required
+      if (index < 0) {
+        this.level = 0
+        return 0
+      }
+      for (let i = 0; i < buffer.length; i++) {
+        let sum = 0
+        for (let j = 0; j < stride; j++) sum += samples[index++]
+        buffer[i] = sum / stride
+        energy += buffer[i] ** 2
+      }
+      this.level = Math.sqrt(energy / buffer.length)
+      return yin(recent, reduced, voiceGate, 0.24, 65) || yin(early, reduced, voiceGate, 0.24, 65)
+    },
+  }
 }
 
 const midi = (hz) => 69 + 12 * Math.log2(hz / 440)

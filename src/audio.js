@@ -1,4 +1,4 @@
-import { pitch } from './pitch.js'
+import { pitch, voiceDetector } from './pitch.js'
 import { trackUrl } from './catalog.js'
 import { lineAt } from './lyrics.js'
 import { frequency, wav } from './instruments.js'
@@ -9,31 +9,50 @@ function wake() {
   context.resume()
   return context
 }
-export async function microphone(onEnded) {
+export async function microphone(onEnded, { echo = true, deviceId } = {}) {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
     throw Error('Per il microfono apri la pagina in HTTPS o su localhost.')
   const ctx = wake()
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
+    audio: {
+      echoCancellation: echo,
+      noiseSuppression: false,
+      autoGainControl: false,
+      ...(deviceId ? { deviceId: { ideal: deviceId } } : {}),
+    },
   })
   const track = stream.getAudioTracks()[0]
   track.addEventListener('ended', onEnded, { once: true })
   try {
     const input = ctx.createMediaStreamSource(stream)
+    // Filter only the analyser branch. Never route the microphone to the speakers.
+    const cut = ctx.createBiquadFilter()
+    cut.type = 'highpass'
+    cut.frequency.value = 60
     const analyser = ctx.createAnalyser()
-    analyser.fftSize = ctx.sampleRate > 64000 ? 4096 : 2048
+    const detector = voiceDetector(ctx.sampleRate)
+    analyser.fftSize = 2 ** Math.ceil(Math.log2(detector.required))
     const data = new Float32Array(analyser.fftSize)
-    input.connect(analyser)
+    input.connect(cut).connect(analyser)
     return {
+      label: track.label,
+      echo: track.getSettings?.().echoCancellation,
+      level: 0,
       read() {
-        if (!stream.getAudioTracks()[0]?.enabled || !stream.active) return 0
+        if (!track.enabled || track.muted || !stream.active || ctx.state !== 'running') {
+          this.level = 0
+          return 0
+        }
         analyser.getFloatTimeDomainData(data)
-        return pitch(data, ctx.sampleRate)
+        const hz = detector.read(data)
+        this.level = detector.level
+        return hz
       },
       close() {
         track.removeEventListener('ended', onEnded)
         stream.getTracks().forEach((track) => track.stop())
         input.disconnect()
+        cut.disconnect()
       },
     }
   } catch (error) {

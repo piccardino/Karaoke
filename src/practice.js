@@ -35,8 +35,8 @@ export function practiceView(notes, reference) {
   const sample = reference && !notes ? vocalWindow(reference) : null
   const guided = !!(notes || sample)
   const keys = notes?.map((n) => n.key) || []
-  const low = keys.length ? Math.min(...keys) - 2 : 46,
-    high = keys.length ? Math.max(...keys) + 2 : 82
+  const low = keys.length ? Math.min(...keys) - 2 : 33,
+    high = keys.length ? Math.max(...keys) + 2 : 87
   const clamp = (k) => Math.min(high, Math.max(low, k))
   const y = (key) => 220 - ((clamp(key) - low) * 200) / Math.max(1, high - low)
   const cursor = guided ? 300 : 870
@@ -100,7 +100,11 @@ export function practiceView(notes, reference) {
           : 69 + 12 * Math.log2(frame.hz / 440)
         const point = { x: cursor - age * (guided ? 155 : 420), y: y(key) + separation }
         if (previous) ctx.lineTo(point.x, point.y)
-        else ctx.moveTo(point.x, point.y)
+        else {
+          // A single detected frame must leave a mark even before the next point.
+          ctx.moveTo(point.x - 1, point.y)
+          ctx.lineTo(point.x, point.y)
+        }
         previous = point
       }
       ctx.stroke()

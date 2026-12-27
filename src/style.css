@@ -26,6 +26,7 @@ p {
 }
 button,
 input,
+select,
 a {
   font: inherit;
   color: inherit;
@@ -585,6 +586,7 @@ body:has(dialog[open]) {
   color: #d4cbeb;
   min-width: 0;
 }
+#content select,
 #content input:not([type='checkbox']) {
   background: #100d19;
   border: 1px solid #ffffff22;
@@ -818,6 +820,25 @@ input[type='range'] {
 #scores {
   flex-wrap: wrap;
   color: var(--accent);
+}
+#content summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+#content details .stack {
+  margin-top: 16px;
+}
+.signal {
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+#micLevel {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 10px 0;
+  accent-color: #69f4da;
 }
 .reading {
   font-weight: 800;
@@ -1323,7 +1344,10 @@ body:not(.wide) #wideSync,
 }
 .wide #wideMic[aria-pressed='true'] {
   color: #8cffdb;
-  border-color: #67f8d3;
+  border: 3px solid transparent;
+  background:
+    linear-gradient(#171128, #171128) padding-box,
+    conic-gradient(#67f8d3 var(--level, 0deg), #32545d 0) border-box;
 }
 .wide #wide {
   background: var(--accent);
