@@ -2,7 +2,8 @@ import { icons, icon } from './icons.js'
 import { motion, setMotion, react, guestVisual } from './visualizer.js'
 import { config, connect, makeQR } from './room.js'
 import { practiceView } from './practice.js'
-import { microphone, localPlayer, catalogPlayer } from './audio.js'
+import { parseChart } from './chart.js'
+import { microphone, localPlayer, catalogPlayer, targetAt } from './audio.js'
 import { isBacking, matchBacking } from './backing.js'
 import { picks, ranges, filterPicks } from './catalog.js'
 import { note } from './pitch.js'
@@ -63,11 +64,11 @@ function modal(title, html) {
 let wide = false,
   nativeWide = false,
   liveKey = ''
-function displayLive() {
+function displayLive(rows) {
   const panel = $('liveScores')
   panel.hidden = !wide
   if (!wide) return
-  const rows = round.live(performance.now(), !finished && player?.playing())
+  rows ??= round.live(performance.now(), !finished && player?.playing())
   const key = JSON.stringify(rows)
   if (key === liveKey) return
   liveKey = key
@@ -78,8 +79,11 @@ function displayLive() {
           (row) =>
             '<div class="liveSinger' +
             (row.singing ? ' singing' : '') +
+            '" style="--singer:' +
+            row.color +
             '"><span><small>' +
-            (row.singing ? 'In canto' : row.active ? 'Mic acceso' : 'Mic spento') +
+            (row.singing ? escape(row.feedback || 'In canto') : row.active ? 'Mic acceso' : 'Mic spento') +
+            (row.combo >= 2 ? '<em>Combo ×' + row.combo + '</em>' : '') +
             '</small><strong>' +
             escape(row.name) +
             '</strong></span><b>' +
@@ -516,7 +520,7 @@ function upload() {
       '<label class="toggle"><input id="reduce" type="checkbox" checked><span></span>Riduci la voce all’apertura</label>' +
       '<label>Voce isolata, facoltativa<input type="file" id="guide" accept="audio/*"></label>' +
       '<small>Per valutare le note e regolare solo la voce usa una base e la sua voce separata, allineate dall’inizio. Con un solo file stereo il filtro può attenuare anche gli strumenti centrali.</small>' +
-      '<label>Testo sincronizzato, facoltativo<input type="file" id="lrc" accept=".lrc,.txt"></label>' +
+      '<label>Testo o guida UltraStar, facoltativi<input type="file" id="lrc" accept=".lrc,.txt"></label>' +
       '<small>L’audio resta in memoria fino al cambio brano o all’uscita. Il testo appare sullo schermo dell’host.</small><button class="primary">Apri nel player</button></form>',
   )
   $('files').onsubmit = async (e) => {
@@ -535,9 +539,21 @@ function clearFiles() {
 dialog.addEventListener('close', () => {
   if (!dialog.open) clearFiles()
 })
-let drawPractice, idleSince
+let drawPractice, idleSince, chart
+function guidedMode() {
+  return !!chart || player?.mode === 'guide'
+}
+function configureLane() {
+  drawPractice = practiceView(chart || player.melody, player.mode === 'guide' ? player.reference : null)
+  $('laneMode').textContent = guidedMode() ? 'Melodia guida' : 'Canto libero · La tua voce'
+  $('pianoRoll').ariaLabel = guidedMode()
+    ? 'Note della guida e voci dei cantanti'
+    : 'Altezza delle voci rilevate'
+}
+
 function resetTrack() {
-  drawPractice = idleSince = undefined
+  chart = drawPractice = idleSince = undefined
+  $('lane').hidden = true
   $('practice').hidden = $('saveBase').hidden = true
   $('textLabel').textContent = 'Testo'
   $('lines').hidden = false
@@ -643,13 +659,13 @@ async function select(song, { auto = false, other, original } = {}) {
           : 'Filtro stereo di base. Riduce anche gli strumenti al centro.'
   player.volume?.($('volume').value / 100)
   player.voice?.($('voice').value / 100)
+  configureLane()
   if (song.id) autoBacking(song, signal)
   if (song.lrc) {
     const file = song.lrc
     delete song.lrc
     await readText(file)
   } else if (song.seed) {
-    drawPractice = practiceView(player.melody)
     $('saveBase').hidden = false
     $('status').textContent = 'Segui le note sulla linea bianca. Puoi importare il tuo testo da Sincronizza.'
   } else if (song.id && song.title !== 'Video YouTube') loadText()
@@ -698,6 +714,12 @@ function replay() {
 }
 
 function updateText(data, message) {
+  if (chart || data?.melody) {
+    chart = data?.melody
+    round.reset()
+    configureLane()
+    displayLive()
+  }
   lines = data?.lines || []
   plain = lines.length ? '' : data?.plain || ''
   lyricKey = undefined
@@ -719,8 +741,17 @@ async function readText(file) {
   try {
     const raw = await file.text()
     if (!signal.aborted) {
-      if (raw.trim()) updateText({ lines: parseLRC(raw), plain: raw })
-      else $('status').textContent = 'Il file di testo è vuoto.'
+      if (!raw.trim()) return notice('Il file di testo è vuoto.')
+      let imported
+      try {
+        imported = parseChart(raw)
+      } catch (error) {
+        return notice(error.message)
+      }
+      if (imported) {
+        updateText(imported, 'Guida UltraStar · Punteggio per nota')
+        notice('Guida UltraStar caricata. Verifica la sincronizzazione con il brano.')
+      } else updateText({ lines: parseLRC(raw), plain: raw })
     }
   } catch {
     if (!signal.aborted) notice('Errore di lettura del testo.')
@@ -748,9 +779,16 @@ function lyrics() {
     'Sincronizza testo',
     '<div class="row spread"><button id="delay" class="outline">− 0,25 s</button><b id="offset"></b><button id="advance" class="outline">+ 0,25 s</button></div>' +
       '<small>Il segno + anticipa le righe. Il segno − le ritarda.</small>' +
-      '<label>Importa testo<input id="import" type="file" accept=".lrc,.txt"></label>' +
+      '<label>Importa LRC, TXT o guida UltraStar<input id="import" type="file" accept=".lrc,.txt"></label>' +
+      '<small>Con un TXT UltraStar a voce singola puoi seguire le note anche su YouTube. Il ritardo sposta insieme testo e note. Cambiare guida azzera il punteggio.</small>' +
+      (chart ? '<button id="removeGuide" class="outline">Disattiva guida UltraStar</button>' : '') +
       '<form id="match"><label>Titolo<input id="titleField" required></label><label>Artista<input id="artistField"></label><button class="primary">Cerca su LRCLIB</button></form>',
   )
+  if (chart)
+    $('removeGuide').onclick = () => {
+      updateText({ lines }, 'Guida UltraStar disattivata')
+      dialog.close()
+    }
   $('titleField').value = track.meta.title
   $('artistField').value = track.meta.artist
   const adjust = (amount) => {
@@ -804,12 +842,39 @@ function lyricWindow(time = (player?.time() || 0) + shift) {
   const rows = [lines[idx - 1]?.text, lines[idx]?.text || (lines.length ? '♪' : ''), lines[idx + 1]?.text]
   return { rows, word, key: idx + '-' + (word?.[0] ?? '') }
 }
+function metrics(result, guided) {
+  if (!result) return 'Voce insufficiente per un voto'
+  const labels = guided
+    ? [
+        ['Intonazione', result.accuracy],
+        ['Attacchi', result.timing],
+        ['Tenuta', result.hold],
+      ]
+    : [
+        ['Stabilità', result.accuracy],
+        ['Varietà', result.variety],
+        ['Entrate', result.timing],
+      ]
+  labels.push(['Presenza', result.presence])
+  const cells = labels
+    .filter(([, value]) => Number.isFinite(value))
+    .map(([label, value]) => '<span>' + label + ' <b>' + value + '%</b></span>')
+    .join('')
+  return (
+    '<span class="metrics">' +
+    cells +
+    '</span>' +
+    (result.bestCombo >= 2
+      ? '<span class="bestCombo">Combo migliore ×' + escape(result.bestCombo) + '</span>'
+      : '')
+  )
+}
 function summary(rows, guided) {
   return (
     '<small>' +
     (guided
-      ? 'Intonazione rispetto alla melodia guida, anche in un’altra ottava, e presenza.'
-      : 'Canto libero · Stima di stabilità e presenza della voce. Senza guida non si verifica la melodia.') +
+      ? 'Canto guidato · Intonazione, attacchi e tenuta delle note. Puoi cantare anche in un’altra ottava.'
+      : 'Canto libero · Stabilità, varietà e presenza. Il testo sincronizzato aiuta a stimare le entrate. Senza guida non si verifica la melodia.') +
     '</small>' +
     (rows.length
       ? rows
@@ -820,13 +885,7 @@ function summary(rows, guided) {
               '</strong><b>' +
               (s.result ? escape(s.result.points) + '/100' : '—') +
               '</b></div><small>' +
-              (s.result
-                ? (guided ? 'Intonazione ' : 'Stabilità ') +
-                  escape(s.result.accuracy) +
-                  '% · Presenza ' +
-                  escape(s.result.presence) +
-                  '%'
-                : 'Voce insufficiente per un voto') +
+              metrics(s.result, guided) +
               '</small></div>',
           )
           .join('')
@@ -840,8 +899,7 @@ function finish() {
   round.finish()
   stopMic()
   const html =
-    summary(round.results(), player.mode === 'guide') +
-    '<small>Per un altro giro riattiva il microfono.</small>'
+    summary(round.results(), guidedMode()) + '<small>Per un altro giro riattiva il microfono.</small>'
   modal(
     'Risultati',
     html +
@@ -851,7 +909,24 @@ function finish() {
   )
   sendState()
 }
-function tick() {
+// Score and paint against one playback timestamp, including after a seek.
+function grade(time) {
+  const melody = chart || player.melody
+  const now = performance.now()
+  if (melody) {
+    const offset = chart ? shift : 0
+    const t = time + offset
+    const current = melody[lineAt(melody, t)]
+    round.sample(targetAt(melody, t), now, time, current ? current.time - offset : undefined)
+  } else if (guidedMode()) {
+    round.sample(player.reference(time), now, time)
+  } else {
+    const current = lines[lineAt(lines, time + shift)]
+    const rest = lines.length && (!current?.text || time + shift - current.time > 12)
+    round.sample(rest ? 0 : undefined, now, time, current ? current.time - shift : undefined)
+  }
+}
+function tick(sample = false) {
   if (!player) return
   const playing = player.playing()
   if (playing) track.started = true
@@ -889,8 +964,11 @@ function tick() {
   $('duration').textContent = clock(duration)
   $('seek').max = duration || 1
   if (!$('seek').matches(':active')) $('seek').value = Math.min(time, duration || 1)
-  const practice = !!drawPractice && !lines.length && !plain
-  if (practice) drawPractice(time)
+  if (sample && !finished && playing && (singers.size || round.disconnected.size)) grade(time)
+  const practice = guidedMode() && !lines.length && !plain
+  const lane = !!drawPractice && (guidedMode() || [...singers.values()].some((s) => s.active))
+  $('lane').hidden = !lane
+  if (lane) drawPractice(time, singers, chart ? shift : 0)
   const view = lyricWindow(time + shift)
   if (view.key !== lyricKey) {
     $('player').classList.toggle('practicing', practice)
@@ -997,7 +1075,7 @@ function sendState() {
     word: view.word,
     lines: view.rows.map((t) => t?.slice(0, 320)),
     finished,
-    guided: player?.mode === 'guide',
+    guided: guidedMode(),
     rows: finished ? round.results() : [],
   })
 }
@@ -1217,24 +1295,26 @@ setInterval(() => {
         return
       }
     } else idleSince = undefined
-    tick()
-    if (!finished && player.playing() && (singers.size || round.disconnected.size)) {
-      const time = player.time()
-      const currentLine = lines[lineAt(lines, time + shift)]
-      const rest = lines.length && (!currentLine?.text || time + shift - currentLine.time > 12)
-      const expected = player.mode === 'guide' ? player.reference(time) : rest ? 0 : undefined
-      round.sample(expected, performance.now())
-    }
+    tick(true)
     if (++elapsedTicks % 2 === 0) {
-      displayLive()
-      $('scores').textContent = [...singers.values()]
-        .map(
-          (s) =>
-            s.name +
-            ' · ' +
-            (!s.active && !s.score.frames ? 'Mic spento' : (s.score.result()?.points ?? '—') + '/100'),
-        )
-        .join('   •   ')
+      const rows = round.live(performance.now(), !finished && player.playing())
+      displayLive(rows)
+      if (!wide)
+        $('scores').innerHTML = rows
+          .map(
+            (s) =>
+              '<span style="--singer:' +
+              s.color +
+              '">' +
+              escape(s.name) +
+              ' · ' +
+              (s.points ?? '—') +
+              '/100' +
+              (s.feedback ? ' · ' + escape(s.feedback) : '') +
+              (s.combo >= 2 ? ' · Combo ×' + s.combo : '') +
+              '</span>',
+          )
+          .join('')
       // Text and playback changes are sent immediately. Refresh idle screens once per second.
       if (elapsedTicks % 10 === 0 && !finished) sendState()
     }
