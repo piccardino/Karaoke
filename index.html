@@ -60,7 +60,7 @@
               <button class="primary" data-icon="search" aria-label="Cerca"><span>Cerca</span></button>
             </form>
             <label class="toggle"
-              ><input id="bases" type="checkbox" checked /><span></span>Solo basi karaoke</label
+              ><input id="bases" type="checkbox" checked /><span></span>Base karaoke automatica</label
             >
           </div>
         </div>
@@ -76,7 +76,7 @@
             </button>
             <button data-action="upload">
               <span class="tile" data-icon="folder"></span
-              ><span><strong>Carica brano</strong><small>Usa un file dal dispositivo</small></span
+              ><span><strong>Carica brano</strong><small>Regola la voce di un file locale</small></span
               ><i data-icon="arrow"></i>
             </button>
             <button data-action="mic">
@@ -130,9 +130,16 @@
             /></label>
             <div id="voiceRow" hidden>
               <label class="slider"
-                ><span data-icon="mic" id="vLabel">Voce</span
-                ><input id="voice" type="range" value="100" /></label
+                ><span data-icon="mic" id="vLabel">Voce</span><input id="voice" type="range" value="100" /><b
+                  id="voiceValue"
+                  aria-hidden="true"
+                  >100%</b
+                ></label
               ><small id="voiceNote"></small>
+            </div>
+            <div id="versions" hidden>
+              <small id="baseStatus" role="status"></small>
+              <button id="alternate" class="outline" hidden></button>
             </div>
             <button id="findBase" hidden data-icon="youtube">Cerca versione karaoke</button>
           </div>

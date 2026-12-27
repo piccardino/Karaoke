@@ -2,6 +2,7 @@ import { icons, icon } from './icons.js'
 import { motion, setMotion, react } from './visualizer.js'
 import { config, connect, makeQR } from './room.js'
 import { microphone, localPlayer } from './audio.js'
+import { isBacking, matchBacking } from './backing.js'
 import { note } from './pitch.js'
 import { Session } from './session.js'
 import { metadata, parseLRC, lookup, lineAt, wordAt } from './lyrics.js'
@@ -189,7 +190,7 @@ function collection(title, items) {
     }
     play.onclick = () => {
       if (isQueue) remove()
-      select({ ...song })
+      select({ ...song }, { auto: (isSaved || isQueue) && $('bases').checked })
     }
     add.onclick = () => {
       if (isQueue) {
@@ -212,11 +213,12 @@ function collection(title, items) {
 }
 $('like').onclick = () => favorite(track)
 
-async function find(q) {
+async function find(q, manual = false) {
   const id = videoId(q)
-  if (id) return select({ id, title: 'Video YouTube' })
+  if (id) return select({ id, title: 'Video YouTube' }, { auto: !manual && $('bases').checked })
   if (/^https?:/i.test(q)) return notice('Incolla il link di un singolo video YouTube.')
-  const query = q + ($('bases').checked && !/karaoke/i.test(q) ? ' karaoke' : '')
+  const preferBase = manual || $('bases').checked
+  const query = q + (preferBase && !isBacking(q) ? ' karaoke' : '')
   const version = modal('Cerca su YouTube', '<p>Ricerca in corso…</p>')
   let items,
     limited = false
@@ -226,7 +228,10 @@ async function find(q) {
     limited = error.status === 429
   }
   if (!dialog.open || version !== modalVersion) return
-  if (items?.length) return collection('Risultati YouTube', items)
+  if (items?.length) {
+    if (preferBase) items.sort((a, b) => Number(isBacking(b.title)) - Number(isBacking(a.title)))
+    return collection('Risultati YouTube', items)
+  }
   modal(
     'Cerca su YouTube',
     '<p>' +
@@ -245,7 +250,7 @@ async function find(q) {
   )
   $('linkForm').onsubmit = (e) => {
     e.preventDefault()
-    find(e.target.elements[0].value.trim())
+    find(e.target.elements[0].value.trim(), manual)
   }
 }
 $('search').onsubmit = (e) => {
@@ -253,9 +258,65 @@ $('search').onsubmit = (e) => {
   if ($('query').value.trim()) find($('query').value.trim())
 }
 $('findBase').onclick = () => {
-  $('bases').checked = true
-  find([track.meta.artist, track.meta.title].join(' ').trim())
+  if (track.title === 'Video YouTube') return notice('Avvia prima il video per riconoscere il brano.')
+  if (track.candidates?.length) return collection('Altre versioni', track.candidates)
+  find([track.meta.artist, track.meta.title].join(' ').trim(), true)
 }
+// Keep two independent official videos. Never change a performance in progress.
+function offerVersion(song, other, isOriginal) {
+  $('versions').hidden = $('alternate').hidden = false
+  $('baseStatus').textContent = isOriginal
+    ? 'Video originale · Trovata una possibile base karaoke.'
+    : 'Base karaoke · Video alternativo scelto per titolo e artista.'
+  $('baseStatus').textContent += ' Cambiando video riparti da zero.'
+  $('alternate').textContent = isOriginal ? 'Passa alla base' : 'Torna all’originale'
+  $('alternate').onclick = () => select(other, { other: song, original: !isOriginal })
+}
+
+async function autoBacking(song, signal) {
+  if (!song.auto || song.title === 'Video YouTube' || song.manual) return
+  song.auto = false
+  if (isBacking(song.title)) return
+  const { artist, title } = song.meta
+  $('versions').hidden = false
+  const status = $('baseStatus')
+  if (!artist || !title) {
+    status.textContent = 'Artista o titolo incerto. Scegli la base manualmente.'
+    return
+  }
+  status.textContent = 'Cerco una base per questo video…'
+  try {
+    const results = await search([artist, title, 'karaoke'].join(' '), signal)
+    if (signal.aborted) return
+    if (!results) throw Error()
+    song.candidates = results.filter((r) => r.id !== song.id)
+    const match = matchBacking(song, song.candidates)
+    if (!match) {
+      status.textContent = 'Nessuna base sicura. Resta attivo il video originale.'
+      return
+    }
+    const base = { ...match, sourceMeta: song.meta }
+    if (
+      !song.started &&
+      !player.playing() &&
+      !player.time() &&
+      !finished &&
+      !dialog.open &&
+      !song.manual &&
+      !shift
+    ) {
+      return select(base, { other: song, original: false })
+    }
+    offerVersion(song, base, true)
+  } catch (error) {
+    if (!signal.aborted)
+      status.textContent =
+        error.status === 429
+          ? 'Limite di ricerca raggiunto. Puoi usare il video originale.'
+          : 'Ricerca basi non disponibile. Resta attivo il video originale.'
+  }
+}
+
 async function settings() {
   const available = await searchEndpoint()
   modal(
@@ -275,10 +336,11 @@ function upload() {
   modal(
     'Carica brano',
     '<form id="files"><label>Audio o base strumentale<input type="file" id="mix" accept="audio/*" required></label>' +
+      '<label class="toggle"><input id="reduce" type="checkbox" checked><span></span>Riduci la voce all’apertura</label>' +
       '<label>Voce isolata, facoltativa<input type="file" id="guide" accept="audio/*"></label>' +
-      '<small>Per valutare le note e regolare solo la voce usa una base e la sua voce separata, allineate dall’inizio. Con un unico file stereo puoi attenuare il centro del mix.</small>' +
+      '<small>Per valutare le note e regolare solo la voce usa una base e la sua voce separata, allineate dall’inizio. Con un solo file stereo il filtro può attenuare anche gli strumenti centrali.</small>' +
       '<label>Testo sincronizzato, facoltativo<input type="file" id="lrc" accept=".lrc,.txt"></label>' +
-      '<small>I file restano sul dispositivo. Nella stanza si vedono titolo e righe sincronizzate.</small><button class="primary">Apri nel player</button></form>',
+      '<small>L’audio resta in memoria fino al cambio brano o all’uscita. Nella stanza si vedono titolo e righe sincronizzate.</small><button class="primary">Apri nel player</button></form>',
   )
   $('files').onsubmit = async (e) => {
     e.preventDefault()
@@ -287,14 +349,26 @@ function upload() {
       lrc = $('lrc').files[0]
     if (lrc?.size > 512000) return notice('File di testo troppo grande.')
     if (file.size + (guide?.size || 0) > 125000000) return notice('Seleziona al massimo 125 MB di audio.')
-    select({ title: file.name.replace(/\.[^.]+$/, ''), file, guide, lrc })
+    select({ title: file.name.replace(/\.[^.]+$/, ''), file, guide, lrc, reduce: $('reduce').checked })
   }
 }
+function clearFiles() {
+  for (const input of content.querySelectorAll('input[type=file]')) input.value = ''
+}
+dialog.addEventListener('close', () => {
+  if (!dialog.open) clearFiles()
+})
 function resetTrack() {
   session?.abort()
   lyricsRequest?.abort()
   player?.destroy()
   player = track = null
+  clearFiles()
+  $('track').textContent = ''
+  $('voiceNote').textContent = ''
+  $('versions').hidden = $('alternate').hidden = true
+  $('alternate').onclick = null
+  $('baseStatus').textContent = ''
   keepScreen()
   $('video').replaceChildren()
   lines = []
@@ -314,9 +388,12 @@ function resetTrack() {
   $('voiceRow').hidden = $('findBase').hidden = true
   $('record').classList.remove('playing')
 }
-async function select(song) {
+async function select(song, { auto = false, other, original } = {}) {
   resetTrack()
   track = song
+  song.auto = auto
+  song.started = false
+  song.checked = false
   session = new AbortController()
   const { signal } = session
   page('player')
@@ -325,12 +402,13 @@ async function select(song) {
   $('like').classList.toggle('liked', isFavorite(song))
   $('video').hidden = !song.id
   $('record').hidden = !!song.id
+  if (other) offerVersion(song, other, original)
   $('status').textContent = 'Caricamento…'
   sendState()
   try {
     const current = song.id
       ? await embed(song, $('video'), signal, finish, notice)
-      : await localPlayer(song.file, song.guide, finish)
+      : await localPlayer(song.file, song.guide, finish, signal)
     if (signal.aborted) {
       current.destroy()
       return
@@ -338,36 +416,52 @@ async function select(song) {
     player = current
   } catch (e) {
     if (signal.aborted) return
+    delete song.file
+    delete song.guide
+    delete song.lrc
     $('status').textContent = song.id
       ? e.message
       : 'Impossibile leggere l’audio. Prova con un MP3 o WAV valido.'
     return
   }
+  delete song.file
+  delete song.guide
   $('play').disabled = false
   $('seek').disabled = false
   $('track').textContent = song.title
-  song.meta = metadata(song.title, song.artist)
+  song.meta = song.sourceMeta || metadata(song.title, song.artist)
   $('findBase').hidden = !song.id
   const guided = player.mode === 'guide'
   $('voiceRow').hidden = !!song.id
   $('voice').disabled = player.mode === 'mono'
-  $('voice').value = 100
-  $('vLabel').innerHTML = icon('mic') + (guided ? 'Voce' : 'Centro')
+  $('voice').value = song.reduce && !$('voice').disabled ? 20 : 100
+  $('voiceValue').textContent = $('voice').value + '%'
+  $('vLabel').innerHTML =
+    icon('mic') + (guided ? 'Voce' : player.mode === 'adaptive' ? 'Voce stimata' : 'Centro')
   $('voiceNote').textContent = guided
     ? 'Voce separata · Punteggio per intonazione'
     : player.mode === 'mono'
       ? 'Il file mono non ha un centro stereo da attenuare.'
-      : 'Riduce anche gli strumenti al centro. Risultato variabile.'
+      : player.mode === 'adaptive'
+        ? 'Filtro stereo attivo. Anche gli strumenti centrali possono attenuarsi. Al 100% ascolti il mix originale.'
+        : 'Filtro stereo di base. Riduce anche gli strumenti al centro.'
   player.volume($('volume').value / 100)
-  player.voice?.(1)
-  if (song.lrc) await readText(song.lrc)
-  else if (song.id && song.title !== 'Video YouTube') loadText()
+  player.voice?.($('voice').value / 100)
+  if (song.id) autoBacking(song, signal)
+  if (song.lrc) {
+    const file = song.lrc
+    delete song.lrc
+    await readText(file)
+  } else if (song.id && song.title !== 'Video YouTube') loadText()
   else if (song.id) $('status').textContent = 'Avvia il video per riconoscere il brano.'
   else $('status').textContent = 'Importa un LRC o cerca il testo da Sincronizza.'
   tick()
 }
 $('volume').oninput = (e) => player?.volume(e.target.value / 100)
-$('voice').oninput = (e) => player?.voice?.(e.target.value / 100)
+$('voice').oninput = (e) => {
+  $('voiceValue').textContent = e.target.value + '%'
+  player?.voice?.(e.target.value / 100)
+}
 $('seek').oninput = (e) => {
   player?.seek(+e.target.value)
   tick()
@@ -375,7 +469,10 @@ $('seek').oninput = (e) => {
 $('play').onclick = () => {
   if (finished) replay()
   else if (player.playing()) player.pause()
-  else player.play()
+  else {
+    track.started = true
+    player.play()
+  }
 }
 $('restart').onclick = () => {
   if (player) replay()
@@ -546,16 +643,18 @@ function finish() {
 function tick() {
   if (!player) return
   const playing = player.playing()
-  if (playing && track.id && !track.checked) {
+  if (playing) track.started = true
+  if (track.id && !track.checked && (playing || (track.auto && !track.manual))) {
     const data = player.info()
-    if (data.title && player.duration()) {
-      track.checked = true
-      if (track.title !== data.title || !track.artist || !track.durationKnown) {
+    if (data.title && (player.duration() || track.auto)) {
+      track.checked = !!player.duration()
+      if (track.title !== data.title || !track.artist || !track.durationKnown || track.auto) {
         track.title = data.title
         track.artist = data.author || track.artist || ''
         $('track').textContent = track.title
         if (!track.manual) {
-          track.meta = metadata(track.title, track.artist)
+          track.meta = track.sourceMeta || metadata(track.title, track.artist)
+          autoBacking(track, session.signal)
           loadText()
         }
       }
@@ -859,7 +958,7 @@ const actions = {
   queue: () => collection('Scaletta', queue),
   favorites: () => collection('Preferiti', favorites),
   next: () => {
-    select(queue.shift())
+    select(queue.shift(), { auto: $('bases').checked })
     updateCount()
   },
 }
@@ -907,7 +1006,10 @@ setInterval(() => {
 window.addEventListener('pagehide', () => {
   stopMic()
   room?.close()
-  player?.pause()
+  resetTrack()
+  dialog.close()
+  content.replaceChildren()
+  if (!guestName) page('home')
 })
 window.addEventListener('pageshow', (event) => {
   if (event.persisted && room) leave()

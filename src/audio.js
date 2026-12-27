@@ -54,19 +54,41 @@ function centerFilter(ctx, source, output, amount) {
   source.connect(mono).connect(hp).connect(lp).connect(amount).connect(output)
 }
 
-export async function localPlayer(file, guide, onEnd) {
+let filterModule
+async function enableFilter(ctx) {
+  if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') return false
+  filterModule ??= ctx.audioWorklet
+    .addModule(new URL('./voice-worklet.js', import.meta.url))
+    .then(() => true)
+    .catch(() => false)
+  return filterModule
+}
+
+export async function localPlayer(file, guide, onEnd, signal) {
   const ctx = wake()
-  const decode = async (f) => ctx.decodeAudioData(await f.arrayBuffer())
+  const decode = async (f) => {
+    const bytes = await f.arrayBuffer()
+    signal?.throwIfAborted()
+    return ctx.decodeAudioData(bytes)
+  }
   const [mix, vocal] = await Promise.all([decode(file), guide && decode(guide)])
+  const stereo = mix.numberOfChannels === 2
+  const adaptive = !vocal && stereo && (await enableFilter(ctx))
+  signal?.throwIfAborted()
   const gain = ctx.createGain(),
     amount = ctx.createGain()
   gain.connect(ctx.destination)
-  const stereo = mix.numberOfChannels === 2
+  let filter,
+    endTimer,
+    voiceLevel = 1
+  const latency = adaptive ? 1024 / ctx.sampleRate : 0
   let sources = [],
     position = 0,
     start = 0
   const time = () =>
-    sources.length ? Math.min(mix.duration, position + Math.max(0, ctx.currentTime - start)) : position
+    sources.length
+      ? Math.min(mix.duration, position + Math.max(0, ctx.currentTime - start - latency))
+      : position
   function pause() {
     position = time()
     for (const source of sources) {
@@ -75,6 +97,12 @@ export async function localPlayer(file, guide, onEnd) {
       source.disconnect()
     }
     sources = []
+    clearTimeout(endTimer)
+    if (filter) {
+      filter.port.postMessage('stop')
+      filter.disconnect()
+      filter = null
+    }
     amount.disconnect()
   }
   function play() {
@@ -86,11 +114,22 @@ export async function localPlayer(file, guide, onEnd) {
     source.buffer = mix
     sources.push(source)
     if (vocal || !stereo) source.connect(gain)
-    else centerFilter(ctx, source, gain, amount)
-    source.onended = () => {
+    else if (adaptive) {
+      filter = new AudioWorkletNode(ctx, 'karaoke-voice', {
+        outputChannelCount: [2],
+        parameterData: { reduction: 1 - voiceLevel },
+      })
+      source.connect(filter).connect(gain)
+    } else centerFilter(ctx, source, gain, amount)
+    const complete = () => {
+      if (source !== sources[0]) return
       pause()
       position = mix.duration
       onEnd()
+    }
+    source.onended = () => {
+      if (latency) endTimer = setTimeout(complete, Math.ceil(latency * 1000))
+      else complete()
     }
     source.start(start, position)
     if (vocal && position < vocal.duration) {
@@ -107,7 +146,7 @@ export async function localPlayer(file, guide, onEnd) {
     pause,
     duration: () => mix.duration,
     playing: () => !!sources.length,
-    mode: vocal ? 'guide' : stereo ? 'stereo' : 'mono',
+    mode: vocal ? 'guide' : adaptive ? 'adaptive' : stereo ? 'stereo' : 'mono',
     seek(t) {
       const resume = sources.length
       pause()
@@ -116,7 +155,11 @@ export async function localPlayer(file, guide, onEnd) {
       else if (resume) play()
     },
     volume: (value) => gain.gain.setTargetAtTime(value, ctx.currentTime, 0.01),
-    voice: (value) => amount.gain.setTargetAtTime(vocal ? value : value - 1, ctx.currentTime, 0.01),
+    voice(value) {
+      voiceLevel = value
+      if (adaptive) filter?.parameters.get('reduction').setTargetAtTime(1 - value, ctx.currentTime, 0.015)
+      else amount.gain.setTargetAtTime(vocal ? value : value - 1, ctx.currentTime, 0.01)
+    },
     reference(t) {
       if (!vocal) return undefined
       const size = vocal.sampleRate > 64000 ? 4096 : 2048
