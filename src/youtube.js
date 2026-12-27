@@ -113,7 +113,8 @@ export async function embed(video, holder, signal, onEnd, onError) {
       videoId: video.id,
       width: '100%',
       height: '100%',
-      playerVars: { origin: location.origin, playsinline: 1, rel: 0 },
+      // Only the app's fullscreen control opens the lyrics view.
+      playerVars: { origin: location.origin, playsinline: 1, fs: 0, rel: 0 },
       events: {
         onReady() {
           if (disposed || signal.aborted) return
@@ -145,7 +146,12 @@ export async function embed(video, holder, signal, onEnd, onError) {
               : error,
           ),
         onAutoplayBlocked: () => {
-          if (!disposed && !signal.aborted) onError('Premi Play direttamente nel video YouTube.')
+          if (!disposed && !signal.aborted)
+            onError(
+              holder.getClientRects().length
+                ? 'Premi Play direttamente nel video YouTube.'
+                : 'Esci da schermo intero e premi Play nel video YouTube.',
+            )
         },
       },
     })

@@ -93,7 +93,7 @@ function setWide(value) {
   wide = value
   document.body.classList.toggle('wide', wide)
   $('wide').ariaPressed = String(wide)
-  $('wide').ariaLabel = $('wide').title = wide ? 'Esci da schermo intero' : 'Schermo intero'
+  $('wide').ariaLabel = $('wide').title = wide ? 'Esci da schermo intero' : 'Testo a schermo intero'
   $('wide').innerHTML = icon(wide ? 'shrink' : 'expand')
   liveKey = ''
   $('liveScores').scrollTop = 0
@@ -105,6 +105,7 @@ function closeWide() {
   setWide(false)
   if (document.fullscreenElement === document.documentElement) document.exitFullscreen().catch(() => {})
 }
+$('wideSync').onclick = lyrics
 $('wide').onclick = async () => {
   if (wide) return closeWide()
   setWide(true)
@@ -562,10 +563,11 @@ function resetTrack() {
   $('scores').replaceChildren()
   displayLive()
   $('lines').replaceChildren()
+  $('lines').scrollTop = 0
   $('status').textContent = ''
   $('seek').value = 0
   $('duration').textContent = $('elapsed').textContent = '0:00'
-  $('play').disabled = true
+  $('play').disabled = $('wideSync').disabled = true
   $('seek').disabled = true
   $('play').innerHTML = icon('play')
   $('voiceRow').hidden = $('findBase').hidden = $('otherCatalog').hidden = true
@@ -615,7 +617,7 @@ async function select(song, { auto = false, other, original } = {}) {
   }
   delete song.file
   delete song.guide
-  $('play').disabled = false
+  $('play').disabled = $('wideSync').disabled = false
   displayLive()
   $('seek').disabled = false
   $('track').textContent = song.title
@@ -778,6 +780,7 @@ function displayLines(container, rows, text = '', word = null) {
   container.classList.toggle('plain', !!text)
   if (text) {
     container.textContent = text
+    container.scrollTop = 0
     return
   }
   container.replaceChildren()
