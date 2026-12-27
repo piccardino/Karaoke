@@ -23,7 +23,9 @@ Apri [localhost sulla porta 3000](http://localhost:3000). Per i telefoni usa un 
 
 ## Schermo intero dell’host
 
-Nel player tocca le quattro frecce in alto. Se il browser non consente lo schermo intero, la vista occupa lo spazio disponibile nella pagina. Usa lo stesso pulsante o Esc per uscire. Restano disponibili l’invito tramite QR e il microfono dell’host. Se canti anche tu, puoi impostare il tuo nome in **Impostazioni** prima del turno. Il nome rimane fino al ricaricamento della pagina.
+Nel player tocca le quattro frecce in alto per aprire **Testo a schermo intero**. La riga in corso è al centro, con la precedente e la successiva. Il video resta nella vista normale. Se manca il testo, usa **Sincronizza** per cercarlo o importare un LRC o TXT. Anche durante il canto puoi toccare l’icona dei cursori per regolare i tempi. Con le basi libere senza testo appare la guida delle note.
+
+Se il browser non consente lo schermo intero, la vista occupa lo spazio disponibile nella pagina. Usa lo stesso pulsante o Esc per uscire. Restano disponibili l’invito tramite QR e il microfono dell’host. Se canti anche tu, puoi impostare il tuo nome in **Impostazioni** prima del turno. Il nome rimane fino al ricaricamento della pagina.
 
 I cantanti con una voce rilevata negli ultimi 600 ms appaiono per primi, anche in duetto. Il punteggio su 100 compare dopo i primi 15 campioni validi. L’indicatore si aggiorna circa cinque volte al secondo. A fine brano i telefoni mostrano la classifica e tornano al microfono al turno successivo.
 

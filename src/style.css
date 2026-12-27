@@ -1283,7 +1283,7 @@ body.wide header {
   flex-direction: column;
   gap: 12px;
   width: 100%;
-  min-height: 100dvh;
+  height: 100dvh;
   padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background: radial-gradient(ellipse at 30% 0%, #211736, transparent 70%);
@@ -1299,13 +1299,17 @@ body.wide header {
 .wide #versions,
 .wide #findBase,
 .wide #otherCatalog,
+.wide #video,
 .wide #record,
 .wide #saveBase {
   display: none;
 }
-body:not(.wide) #wideMic {
+body:not(.wide) #wideMic,
+body:not(.wide) #wideSync,
+.wide #player:not(.withText) #wideSync {
   display: none;
 }
+.wide #wideSync,
 .wide #wideMic,
 .wide #wide,
 .wide #liveRoom {
@@ -1337,11 +1341,15 @@ body:not(.wide) #wideMic {
   text-overflow: ellipsis;
   margin: 0;
 }
+.wide .withText #track {
+  right: calc(225px + env(safe-area-inset-right));
+}
 .wide .stage {
   flex: 1;
+  min-height: 0;
   grid-template-areas: 'lyrics lyrics' 'time controls';
   grid-template-columns: 1fr auto;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
 }
@@ -1350,6 +1358,7 @@ body:not(.wide) #wideMic {
 }
 .wide .lyrics {
   grid-area: lyrics;
+  overflow: auto;
   min-height: 0;
   align-self: stretch;
 }
@@ -1362,39 +1371,44 @@ body:not(.wide) #wideMic {
   grid-area: controls;
   gap: 8px;
 }
-.wide #video {
-  grid-area: source;
-  min-width: 0;
+
+.wide #player:not(.withText) .lyrics {
+  align-items: center;
+  justify-content: safe center;
+  text-align: center;
+  gap: 18px;
 }
-.wide .stage:has(#video:not([hidden])) {
-  grid-template-areas: 'source lyrics' 'time controls';
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-.wide #player:not(.withText) .stage:has(#video:not([hidden])) {
-  grid-template-areas: 'source source' 'time controls';
-  grid-template-columns: 1fr auto;
-}
-.wide #player:not(.withText) .stage:has(#video:not([hidden])) .lyrics {
-  display: none;
-}
-.wide #video iframe {
-  max-height: 58dvh;
-  margin: auto;
-}
-.wide .lines {
-  padding: 10px 0;
-  font-size: clamp(15px, 2.4vw, 36px);
-}
-.wide .lines strong {
-  font-size: clamp(23px, 3.9vw, 66px);
-  margin: 10px 0;
-}
-.wide .lyrics .row,
+.wide #player:not(.withText) .lines,
+.wide #player:not(.withText) .lyrics .row strong,
+.wide .withText .lyrics .row,
 .wide .withText #status {
   display: none;
 }
-.wide .withText .lines.plain {
-  max-height: 41dvh;
+.wide #status {
+  order: -1;
+  max-width: 35ch;
+  font-size: clamp(17px, 2.2vw, 32px);
+  text-wrap: balance;
+  color: #e9dcff;
+}
+.wide .lines {
+  padding: 10px 0;
+  font-size: clamp(18px, min(3vw, 4dvh), 40px);
+  line-height: 1.3;
+}
+.wide .lines:not(.plain) {
+  text-wrap: balance;
+}
+.wide .lines strong {
+  font-size: clamp(30px, min(6vw, 8dvh), 92px);
+  margin: clamp(12px, 3dvh, 36px) 0;
+  line-height: 1.15;
+}
+.wide .lines.plain {
+  height: 100%;
+  text-align: center;
+  line-height: 1.6;
+  font-size: clamp(22px, min(4vw, 5dvh), 52px);
 }
 .wide .transport #play {
   padding: 12px;
@@ -1408,14 +1422,6 @@ body:not(.wide) #wideMic {
   .liveSinger {
     padding: 7px 14px;
   }
-  .wide .stage:has(#video:not([hidden])) {
-    grid-template-areas: 'source source' 'lyrics lyrics' 'time controls';
-    grid-template-columns: 1fr auto;
-    grid-template-rows: auto 1fr auto;
-  }
-  .wide #player:not(.withText) .stage:has(#video:not([hidden])) {
-    grid-template-rows: 1fr auto;
-  }
   .wide .transport {
     gap: 0;
   }
@@ -1425,9 +1431,6 @@ body:not(.wide) #wideMic {
   }
   .wide .lyrics {
     padding: 10px;
-  }
-  .wide #video iframe {
-    max-height: 41dvh;
   }
   .wide #player {
     gap: 8px;
@@ -1462,38 +1465,16 @@ body:not(.wide) #wideMic {
   }
   .wide .lines {
     padding: 0;
+    font-size: clamp(15px, 4dvh, 20px);
+  }
+  .wide .lines:not(.plain) > div {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .wide .lines strong {
-    margin: 3px 0;
-  }
-  .wide #video iframe {
-    max-height: 52dvh;
-  }
-}
-
-/* Give scores the stage when there is no video or lyric sheet. */
-.wide #player:not(.withText):has(#video[hidden]):has(.liveSinger) {
-  #liveScores {
-    flex: 1;
-    max-height: 58dvh;
-    align-content: center;
-    align-content: safe center;
-  }
-  #liveScores:not(.many) b {
-    font-size: clamp(44px, 7vw, 88px);
-  }
-  #liveScores:not(.many) strong {
-    font-size: clamp(24px, 4vw, 54px);
-  }
-  .stage {
-    flex: 0;
-    grid-template-areas: 'source source' 'time controls';
-    grid-template-rows: auto auto;
-    grid-template-columns: 1fr auto;
-    margin-top: auto;
-  }
-  .lyrics {
-    display: none;
+    font-size: clamp(23px, 8dvh, 42px);
+    margin: 5px 0;
   }
 }
 
