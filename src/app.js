@@ -1,8 +1,9 @@
 import { icons, icon } from './icons.js'
-import { motion, setMotion, react } from './visualizer.js'
+import { motion, setMotion, react, guestVisual } from './visualizer.js'
 import { config, connect, makeQR } from './room.js'
 import { microphone, localPlayer } from './audio.js'
 import { isBacking, matchBacking } from './backing.js'
+import { catalogUrl, shelves, filterPicks, manualTimer } from './catalog.js'
 import { note } from './pitch.js'
 import { Session } from './session.js'
 import { metadata, parseLRC, lookup, lineAt, wordAt } from './lyrics.js'
@@ -58,9 +59,77 @@ function modal(title, html) {
   content.querySelector('[autofocus]')?.focus()
   return modalVersion
 }
+let wide = false,
+  nativeWide = false,
+  liveKey = ''
+function displayLive() {
+  const panel = $('liveScores')
+  panel.hidden = !wide
+  if (!wide) return
+  const rows = round.live(performance.now(), !finished && player?.playing())
+  const key = JSON.stringify(rows)
+  if (key === liveKey) return
+  liveKey = key
+  panel.classList.toggle('many', rows.length > 3)
+  panel.innerHTML = rows.length
+    ? rows
+        .map(
+          (row) =>
+            '<div class="liveSinger' +
+            (row.singing ? ' singing' : '') +
+            '"><span><small>' +
+            (row.singing ? 'In canto' : row.active ? 'Mic acceso' : 'Mic spento') +
+            '</small><strong>' +
+            escape(row.name) +
+            '</strong></span><b>' +
+            (row.points ?? '—') +
+            '<i>/100</i></b></div>',
+        )
+        .join('')
+    : '<small>Attiva un microfono o collega un telefono da Stanza.</small>'
+}
+function setWide(value) {
+  wide = value
+  document.body.classList.toggle('wide', wide)
+  $('wide').ariaPressed = String(wide)
+  $('wide').ariaLabel = $('wide').title = wide ? 'Esci da schermo intero' : 'Schermo intero'
+  $('wide').innerHTML = icon(wide ? 'shrink' : 'expand')
+  liveKey = ''
+  $('liveScores').scrollTop = 0
+  displayLive()
+  window.scrollTo(0, 0)
+}
+function closeWide() {
+  if (!wide) return
+  setWide(false)
+  if (document.fullscreenElement === document.documentElement) document.exitFullscreen().catch(() => {})
+}
+$('wide').onclick = async () => {
+  if (wide) return closeWide()
+  setWide(true)
+  try {
+    if (document.fullscreenEnabled) {
+      await document.documentElement.requestFullscreen()
+      if (!wide && document.fullscreenElement === document.documentElement) await document.exitFullscreen()
+    }
+  } catch {
+    /* The full viewport layout still works on browsers without native fullscreen. */
+  }
+}
+document.addEventListener('fullscreenchange', () => {
+  if (nativeWide && !document.fullscreenElement && wide) setWide(false)
+  nativeWide = document.fullscreenElement === document.documentElement
+})
+document.addEventListener('keydown', (e) => {
+  if (wide && !dialog.open && e.key === 'Escape') closeWide()
+})
+
 function page(id) {
   dialog.close()
   for (const name of ['home', 'player', 'phone']) $(name).hidden = name !== id
+  if (id !== 'player') closeWide()
+  document.body.classList.toggle('guest', id === 'phone')
+  guestVisual(id === 'phone')
   document.querySelector('nav').hidden = id === 'phone'
   $('joinBtn').hidden = id === 'phone'
   document.querySelector('nav [data-action=home]').classList.toggle('active', id === 'home')
@@ -213,6 +282,97 @@ function collection(title, items) {
 }
 $('like').onclick = () => favorite(track)
 
+function showCatalog(initial = '') {
+  modal(
+    'Basi KaraFun',
+    '<form id="catalogForm" action="https://www.karafun.it/search/" method="get" target="_blank" rel="noopener noreferrer">' +
+      '<input type="search" maxlength="160" name="query" id="catalogQuery" placeholder="Titolo o artista" aria-label="Titolo o artista su KaraFun">' +
+      '<button class="primary" type="submit" data-icon="external">Cerca</button></form>' +
+      '<small>La ricerca completa e l’audio si aprono su KaraFun. Alcuni brani richiedono un abbonamento. Tocca un titolo per preparare il punteggio qui.</small>' +
+      '<div class="row shelves" id="shelves"></div>' +
+      '<div id="catalogSongs"></div>' +
+      '<div class="row catalogOptions"><a class="outline" id="allSongs" target="_blank" rel="noopener noreferrer"></a>' +
+      '<button class="outline" id="scoreQuery" hidden data-icon="mic">Prepara il turno</button>' +
+      '<button class="outline" id="ytQuery" hidden data-icon="youtube">YouTube</button></div>',
+  )
+  const field = $('catalogQuery')
+  field.value = /^https?:/i.test(initial) ? '' : initial.slice(0, 160)
+  let shelf = 0
+  function prepare(song) {
+    select({
+      title: [song.artist, song.title].filter(Boolean).join(' - '),
+      sourceMeta: { artist: song.artist, title: song.title },
+      external: song.url,
+    })
+  }
+  function render() {
+    const q = field.value.trim()
+    const songs = filterPicks(q, shelf)
+    $('shelves').hidden = !!q
+    Array.from($('shelves').children).forEach((btn, i) =>
+      btn.setAttribute('aria-pressed', String(i === shelf)),
+    )
+    $('allSongs').hidden = !!q
+    $('allSongs').href = shelves[shelf].url
+    $('allSongs').textContent = 'Tutta la selezione · ' + shelves[shelf].label
+    $('allSongs').insertAdjacentHTML('beforeend', icon('external'))
+    $('scoreQuery').hidden = $('ytQuery').hidden = !q
+    const list = $('catalogSongs')
+    list.replaceChildren()
+    if (!songs.length)
+      list.innerHTML =
+        '<small>Nessuna corrispondenza tra i brani in evidenza. Premi Cerca per vedere tutto il catalogo.</small>'
+    for (const song of songs) {
+      const row = document.createElement('div')
+      row.className = 'item'
+      row.innerHTML =
+        '<button>' +
+        icon('mic') +
+        '<span>' +
+        escape(song.title) +
+        '<small>' +
+        escape(song.artist) +
+        '</small></span></button>' +
+        '<a target="_blank" rel="noopener noreferrer">KaraFun' +
+        icon('external') +
+        '</a>'
+      row.firstElementChild.onclick = () => prepare(song)
+      row.lastElementChild.href = song.url
+      row.lastElementChild.ariaLabel = 'Apri ' + song.title + ' su KaraFun, nuova scheda'
+      list.append(row)
+    }
+    list.scrollTop = 0
+  }
+  for (const [i, group] of shelves.entries()) {
+    const tab = document.createElement('button')
+    tab.textContent = group.label
+    tab.onclick = () => {
+      shelf = i
+      render()
+    }
+    $('shelves').append(tab)
+  }
+  field.oninput = render
+  $('catalogForm').onsubmit = (e) => {
+    const q = field.value.trim()
+    if (!q || /^https?:/i.test(q)) {
+      e.preventDefault()
+      notice('Inserisci il titolo o il nome di un artista.')
+    }
+  }
+  $('scoreQuery').onclick = () => {
+    const q = field.value.trim()
+    if (!q || /^https?:/i.test(q)) return notice('Usa un titolo o un artista.')
+    prepare({ ...metadata(q), url: catalogUrl(q) })
+  }
+  $('ytQuery').onclick = () => find(field.value.trim())
+  render()
+}
+$('catalog').onclick = () => showCatalog($('query').value.trim())
+const trackQuery = () => [track.meta.artist, track.meta.title].filter(Boolean).join(' ')
+$('otherCatalog').onclick = () => showCatalog(track.title === 'Video YouTube' ? '' : trackQuery())
+$('instead').onclick = () => find(trackQuery(), true)
+
 async function find(q, manual = false) {
   const id = videoId(q)
   if (id) return select({ id, title: 'Video YouTube' }, { auto: !manual && $('bases').checked })
@@ -317,11 +477,13 @@ async function autoBacking(song, signal) {
   }
 }
 
+let hostName = ''
 async function settings() {
   const available = await searchEndpoint()
   modal(
     'Impostazioni',
-    '<label class="toggle"><input id="animations" type="checkbox" ' +
+    '<label>Il tuo nome quando ospiti<input id="hostName" maxlength="20" placeholder="Host"></label>' +
+      '<label class="toggle"><input id="animations" type="checkbox" ' +
       (motion() ? 'checked' : '') +
       '><span></span>Animazioni Three.js</label>' +
       '<small>La riduzione del movimento del dispositivo ha la precedenza.</small>' +
@@ -329,6 +491,12 @@ async function settings() {
         ? '<p>La ricerca YouTube è configurata per tutti i dispositivi.</p>'
         : '<p>Puoi aprire un video incollando il link YouTube nella barra di ricerca.</p>'),
   )
+  $('hostName').value = hostName
+  $('hostName').oninput = (e) => {
+    hostName = e.target.value.trim()
+    const host = singers.get('host')
+    if (host) host.name = hostName || 'Host'
+  }
   $('animations').onchange = (e) => setMotion(e.target.checked)
 }
 
@@ -340,7 +508,7 @@ function upload() {
       '<label>Voce isolata, facoltativa<input type="file" id="guide" accept="audio/*"></label>' +
       '<small>Per valutare le note e regolare solo la voce usa una base e la sua voce separata, allineate dall’inizio. Con un solo file stereo il filtro può attenuare anche gli strumenti centrali.</small>' +
       '<label>Testo sincronizzato, facoltativo<input type="file" id="lrc" accept=".lrc,.txt"></label>' +
-      '<small>L’audio resta in memoria fino al cambio brano o all’uscita. Nella stanza si vedono titolo e righe sincronizzate.</small><button class="primary">Apri nel player</button></form>',
+      '<small>L’audio resta in memoria fino al cambio brano o all’uscita. Il testo appare sullo schermo dell’host.</small><button class="primary">Apri nel player</button></form>',
   )
   $('files').onsubmit = async (e) => {
     e.preventDefault()
@@ -377,7 +545,9 @@ function resetTrack() {
   lyricKey = previousPlaying = undefined
   finished = false
   round.reset()
+  $('player').classList.remove('withText')
   $('scores').replaceChildren()
+  displayLive()
   $('lines').replaceChildren()
   $('status').textContent = ''
   $('seek').value = 0
@@ -385,7 +555,10 @@ function resetTrack() {
   $('play').disabled = true
   $('seek').disabled = true
   $('play').innerHTML = icon('play')
-  $('voiceRow').hidden = $('findBase').hidden = true
+  $('voiceRow').hidden = $('findBase').hidden = $('otherCatalog').hidden = true
+  $('outside').hidden = $('timerLabel').hidden = true
+  $('provider').removeAttribute('href')
+  $('seek').hidden = $('duration').hidden = $('volume').parentElement.hidden = false
   $('record').classList.remove('playing')
 }
 async function select(song, { auto = false, other, original } = {}) {
@@ -401,14 +574,23 @@ async function select(song, { auto = false, other, original } = {}) {
   $('like').hidden = !song.id
   $('like').classList.toggle('liked', isFavorite(song))
   $('video').hidden = !song.id
-  $('record').hidden = !!song.id
+  const external =
+    !song.id && typeof song.external === 'string' && song.external.startsWith('https://www.karafun.it/')
+  $('record').hidden = !!song.id || external
+  if (external) {
+    $('outside').hidden = $('timerLabel').hidden = false
+    $('provider').href = song.external
+    $('seek').hidden = $('duration').hidden = $('volume').parentElement.hidden = true
+  }
   if (other) offerVersion(song, other, original)
   $('status').textContent = 'Caricamento…'
   sendState()
   try {
-    const current = song.id
-      ? await embed(song, $('video'), signal, finish, notice)
-      : await localPlayer(song.file, song.guide, finish, signal)
+    const current = external
+      ? manualTimer()
+      : song.id
+        ? await embed(song, $('video'), signal, finish, notice)
+        : await localPlayer(song.file, song.guide, finish, signal)
     if (signal.aborted) {
       current.destroy()
       return
@@ -427,12 +609,13 @@ async function select(song, { auto = false, other, original } = {}) {
   delete song.file
   delete song.guide
   $('play').disabled = false
-  $('seek').disabled = false
+  displayLive()
+  $('seek').disabled = external
   $('track').textContent = song.title
   song.meta = song.sourceMeta || metadata(song.title, song.artist)
-  $('findBase').hidden = !song.id
+  $('otherCatalog').hidden = $('findBase').hidden = !song.id
   const guided = player.mode === 'guide'
-  $('voiceRow').hidden = !!song.id
+  $('voiceRow').hidden = !!song.id || external
   $('voice').disabled = player.mode === 'mono'
   $('voice').value = song.reduce && !$('voice').disabled ? 20 : 100
   $('voiceValue').textContent = $('voice').value + '%'
@@ -445,19 +628,21 @@ async function select(song, { auto = false, other, original } = {}) {
       : player.mode === 'adaptive'
         ? 'Filtro stereo attivo. Anche gli strumenti centrali possono attenuarsi. Al 100% ascolti il mix originale.'
         : 'Filtro stereo di base. Riduce anche gli strumenti al centro.'
-  player.volume($('volume').value / 100)
+  player.volume?.($('volume').value / 100)
   player.voice?.($('voice').value / 100)
   if (song.id) autoBacking(song, signal)
   if (song.lrc) {
     const file = song.lrc
     delete song.lrc
     await readText(file)
-  } else if (song.id && song.title !== 'Video YouTube') loadText()
+  } else if (external)
+    $('status').textContent = 'Timer manuale · Importa un LRC o cerca il testo da Sincronizza.'
+  else if (song.id && song.title !== 'Video YouTube') loadText()
   else if (song.id) $('status').textContent = 'Avvia il video per riconoscere il brano.'
   else $('status').textContent = 'Importa un LRC o cerca il testo da Sincronizza.'
   tick()
 }
-$('volume').oninput = (e) => player?.volume(e.target.value / 100)
+$('volume').oninput = (e) => player?.volume?.(e.target.value / 100)
 $('voice').oninput = (e) => {
   $('voiceValue').textContent = e.target.value + '%'
   player?.voice?.(e.target.value / 100)
@@ -666,7 +851,8 @@ function tick() {
   }
   if (playing !== previousPlaying) {
     $('play').innerHTML = icon(playing ? 'pause' : 'play')
-    $('play').ariaLabel = playing ? 'Pausa' : 'Riproduci'
+    $('play').ariaLabel =
+      player.mode === 'external' ? (playing ? 'Pausa timer' : 'Avvia timer') : playing ? 'Pausa' : 'Riproduci'
     $('record').classList.toggle('playing', playing)
     previousPlaying = playing
     keepScreen()
@@ -680,6 +866,7 @@ function tick() {
   if (!$('seek').matches(':active')) $('seek').value = Math.min(time, duration || 1)
   const view = lyricWindow(time + shift)
   if (view.key !== lyricKey) {
+    $('player').classList.toggle('withText', !!(lines.length || plain))
     lyricKey = view.key
     displayLines($('lines'), view.rows, plain, view.word)
     sendState()
@@ -699,10 +886,22 @@ function stopMic() {
   if (enabled) announceMic(false)
   else keepScreen()
   react(0)
+  $('phoneMic').classList.remove('voiced')
   updateMicButtons()
 }
 function updateMicButtons() {
-  document.querySelectorAll('[data-action=toggleMic]').forEach((node) => {
+  $('phoneMic').ariaPressed = String(!!mic)
+  $('phoneMic').disabled = micPending
+  $('micCaption').textContent = mic
+    ? 'Microfono acceso'
+    : micPending
+      ? 'Consenti accesso…'
+      : 'Tocca per attivare'
+  $('phoneMic').ariaLabel = mic ? 'Spegni microfono' : 'Attiva microfono'
+  $('wideMic').ariaPressed = String(!!mic)
+  $('wideMic').ariaLabel = $('wideMic').title = $('phoneMic').ariaLabel
+  $('wideMic').disabled = micPending
+  document.querySelectorAll('[data-action=toggleMic]:not(#phoneMic, #wideMic)').forEach((node) => {
     node.innerHTML =
       icon('mic') + (mic ? 'Spegni microfono' : micPending ? 'Consenti accesso…' : 'Attiva microfono')
     node.disabled = micPending
@@ -727,7 +926,7 @@ async function toggleMic() {
       return
     }
     mic = input
-    if (!guestName && !$('player').hidden && !singers.has('host')) round.join('host', 'Host')
+    if (!guestName && !$('player').hidden && !singers.has('host')) round.join('host', hostName || 'Host')
     announceMic(true)
   } catch (e) {
     if (token !== micToken) return
@@ -782,20 +981,16 @@ function receive(msg) {
       return
     const guestPlayingBefore = guestPlaying
     guestPlaying = !!msg.playing && !msg.finished
-    $('phoneTitle').textContent = msg.finished ? 'Risultati' : msg.title || 'In attesa del brano'
-    const key = JSON.stringify([msg.title, msg.lines, msg.word, msg.playing, msg.finished])
-    if (key !== lyricKey) {
-      lyricKey = key
-      displayLines($('phoneLines'), msg.lines, '', msg.word)
-      $('phoneLines').hidden = msg.finished || !msg.title
-    }
     if ((msg.finished && !finished) || (!msg.title && guestTrack)) stopMic()
     if (guestPlayingBefore !== guestPlaying) keepScreen()
     guestTrack = msg.title
     finished = !!msg.finished
-    $('phoneScores').innerHTML = msg.finished
-      ? summary(msg.rows.filter((s) => s && typeof s.name === 'string').slice(0, 13), msg.guided)
-      : '<small>' + (msg.playing ? 'In riproduzione' : msg.title ? 'In pausa' : '') + '</small>'
+    $('phoneScores').hidden = !finished
+    $('phoneMic').hidden = finished
+    if (finished)
+      $('phoneScores').innerHTML =
+        '<h2>Risultati</h2>' +
+        summary(msg.rows.filter((s) => s && typeof s.name === 'string').slice(0, 13), msg.guided)
     return
   }
   if (msg.type === 'hello' && !singers.has(msg.id)) {
@@ -819,6 +1014,7 @@ function roomLabels() {
     ? names.length + ' collegati · Mostra QR'
     : 'Collega i telefoni con il QR'
   $('liveRoom').innerHTML = icon('qr') + (roomCode || 'Stanza')
+  $('liveRoom').ariaLabel = $('liveRoom').title = roomCode ? 'Stanza ' + roomCode : 'Stanza'
   $('joinBtn').innerHTML = roomCode ? icon('qr') + 'Stanza' : icon('enter') + 'Unisciti'
   if ($('members')) $('members').textContent = names.join(' · ') || 'In attesa dei cantanti…'
 }
@@ -856,8 +1052,8 @@ function openRoom(code, name) {
         guestPlaying = false
         guestName = name
         page('phone')
-        $('codeLabel').textContent = 'Stanza ' + id + ' · ' + name
-        $('phoneTitle').textContent = 'In attesa del brano'
+        $('phoneMic').hidden = false
+        $('phoneScores').hidden = true
         $('phoneScores').replaceChildren()
         room.send({ type: 'hello', name, token: guestToken })
       } else if (dialog.open) invite()
@@ -924,7 +1120,7 @@ function join(code = '') {
     'Unisciti alla stanza',
     '<form id="joinForm"><label>Il tuo nome<input id="name" autofocus required maxlength="20" placeholder="Nome"></label>' +
       '<label>Codice stanza<input id="code" inputmode="numeric" pattern="[0-9]{8}" required maxlength="8" placeholder="8 cifre"></label>' +
-      '<small>Il telefono mostra il testo e analizza la voce in locale. Per cantare, attiva il microfono dopo l’ingresso.</small><button class="primary">Entra</button></form>',
+      '<small>Tocca il microfono per cantare. Il telefono invia solo l’altezza della voce. Testo e punteggi live sono sullo schermo host.</small><button class="primary">Entra</button></form>',
   )
   $('code').value = code
   $('joinForm').onsubmit = (e) => {
@@ -974,6 +1170,7 @@ setInterval(() => {
       .querySelectorAll('.reading')
       .forEach((node) => (node.textContent = note(hz) + (hz ? ' · ' + Math.round(hz) + ' Hz' : '')))
     react(hz ? 1 : 0)
+    if (guestName) $('phoneMic').classList.toggle('voiced', !!hz)
   }
   if (guestName) {
     if (mic && guestPlaying) room.send({ type: 'pitch', hz })
@@ -990,6 +1187,7 @@ setInterval(() => {
       round.sample(expected, performance.now())
     }
     if (++elapsedTicks % 2 === 0) {
+      displayLive()
       $('scores').textContent = [...singers.values()]
         .map(
           (s) =>

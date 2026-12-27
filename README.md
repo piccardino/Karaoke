@@ -1,6 +1,6 @@
 # Karaoke Night
 
-Karaoke in italiano per browser. Apri una stanza sullo schermo principale, collega i telefoni tramite QR e usa il microfono di ciascun dispositivo per il punteggio. Il player riproduce l’audio sullo schermo principale. Il telefono mostra il testo e analizza la voce senza amplificarla.
+Karaoke in italiano per browser. Apri una stanza sullo schermo principale, collega i telefoni tramite QR e usa il microfono di ciascun dispositivo per il punteggio. Il player riproduce l’audio sullo schermo principale. Il telefono ospite mostra il microfono 3D della home e analizza la voce senza amplificarla. Il testo e i punteggi in diretta restano sullo schermo dell’host.
 
 ## Avvio rapido
 
@@ -17,9 +17,15 @@ Apri [localhost sulla porta 3000](http://localhost:3000). Per i telefoni usa un 
 ## Una serata in quattro passaggi
 
 1. Premi **Crea stanza** e mostra il QR. In alternativa usa **Unisciti** e il codice a otto cifre. La stanza ammette fino a 12 ospiti. Condividi il codice solo con i partecipanti.
-2. Ogni ospite sceglie un nome e tocca **Attiva microfono**. Mantieni aperte le pagine. Dove supportato, l’app chiede di tenere lo schermo acceso durante la riproduzione e quando il microfono è attivo. Per provare da solo puoi attivare il microfono direttamente nel player.
-3. Incolla un link YouTube o apri **Carica brano**. Usa **Sincronizza** per correggere titolo e artista, cercare su LRCLIB o importare un LRC. Il tasto + anticipa le righe di 250 ms, il tasto − le ritarda. Se il file Enhanced LRC include i tempi delle parole, la parola corrente viene evidenziata sullo schermo principale e sui telefoni. Se manca un testo temporizzato, il testo semplice si legge a scorrimento solo sull’host.
+2. Ogni ospite sceglie un nome e tocca il microfono per accenderlo o spegnerlo. Mantieni aperte le pagine. Dove supportato, l’app chiede di tenere lo schermo acceso durante la riproduzione e quando il microfono è attivo. Per provare da solo puoi attivare il microfono direttamente nel player.
+3. Cerca un titolo su YouTube, incolla un link oppure apri **Basi KaraFun** o **Carica brano**. Usa **Sincronizza** per correggere titolo e artista, cercare su LRCLIB o importare un LRC. Il tasto + anticipa le righe di 250 ms, il tasto − le ritarda. Se il file Enhanced LRC include i tempi delle parole, la parola corrente viene evidenziata sullo schermo principale. Se manca un testo temporizzato, il testo semplice si legge a scorrimento solo sull’host.
 4. Avvia il brano. Il risultato compare alla fine o con **Termina**. Chi ascolta senza attivare il microfono resta fuori dalla classifica. I risultati restano fissi anche se un ospite esce. I microfoni si spengono al termine. Riattivali per un altro giro. La stanza resta aperta finché l’host la chiude o si disconnette.
+
+## Schermo intero dell’host
+
+Nel player tocca le quattro frecce in alto. Se il browser non consente lo schermo intero, la vista occupa lo spazio disponibile nella pagina. Usa lo stesso pulsante o Esc per uscire. Restano disponibili l’invito tramite QR e il microfono dell’host. Se canti anche tu, puoi impostare il tuo nome in **Impostazioni** prima del turno. Il nome rimane fino al ricaricamento della pagina.
+
+I cantanti con una voce rilevata negli ultimi 600 ms appaiono per primi, anche in duetto. Il punteggio su 100 compare dopo i primi 15 campioni validi. L’indicatore si aggiorna circa cinque volte al secondo. A fine brano i telefoni mostrano la classifica e tornano al microfono al turno successivo.
 
 La schermata della stanza indica quali microfoni sono accesi. Se PeerJS perde il servizio di segnalazione, l’app prova a riconnettersi mantenendo i canali già aperti. Se il collegamento dati si interrompe durante il canto, rientra dalla stessa scheda, senza ricaricarla, e riattiva il microfono. Se la stanza e il brano sono ancora attivi, l’host recupera il punteggio tramite un identificativo casuale temporaneo. Il tempo trascorso fuori dalla stanza conta come assenza.
 
@@ -29,11 +35,18 @@ Con l’opzione attiva, la ricerca per titolo dà precedenza alle versioni karao
 
 Se trova una corrispondenza prima dell’avvio, apre la base e mostra **Torna all’originale**. Se stai già cantando, propone **Passa alla base** senza interromperti. Il cambio apre l’altro video dall’inizio e azzera il punteggio del turno. Se i dati sono incerti o il servizio non risponde, rimane l’originale. Puoi usare **Cerca versione karaoke** o disattivare l’opzione nella home.
 
+## Basi KaraFun
+
+YouTube resta la ricerca predefinita. Con **Basi KaraFun** puoi scegliere tra 30 titoli in cinque categorie o cercare nel [catalogo italiano](https://www.karafun.it/karaoke/). Il pulsante **Cerca** apre il sito ufficiale in una nuova scheda. L’accesso completo richiede un abbonamento a KaraFun.
+
+Tocca un titolo oppure inserisci una ricerca e premi **Prepara il turno**. Apri la base e regola la voce su KaraFun. Lascia Karaoke Night in primo piano sull’host, preferibilmente riproducendo la base su un secondo dispositivo. Premi Play in Karaoke Night quando parte il brano, metti in pausa il timer durante le interruzioni e premi **Termina** alla fine. Il timer è manuale e indipendente da KaraFun. Un eventuale LRC segue il timer. Karaoke Night non riceve audio né credenziali da KaraFun.
+
 ## Audio e valutazione
 
 | Sorgente | Controllo voce | Punteggio |
 | --- | --- | --- |
 | YouTube | Player ufficiale e selezione di un video karaoke alternativo | Canto libero |
+| KaraFun | Volume della voce sul servizio esterno, quando disponibile | Canto libero con timer manuale |
 | File stereo | Filtro stereo in tempo reale. Può ridurre anche strumenti al centro | Canto libero |
 | File mono | Volume generale | Canto libero |
 | Base strumentale e voce isolata | Volume indipendente della voce, anche a zero | Confronto con la voce guida |

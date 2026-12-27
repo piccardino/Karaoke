@@ -31,13 +31,14 @@ export class Session {
     for (const singer of this.singers.values()) {
       singer.score = new Score()
       singer.hz = 0
-      singer.last = undefined
+      singer.last = singer.voicedAt = undefined
     }
   }
 
   setMic(id, enabled) {
     const singer = this.singers.get(id)
     if (!singer || singer.active === enabled) return false
+    singer.voicedAt = undefined
     singer.active = enabled
     singer.hz = 0
     return true
@@ -48,6 +49,19 @@ export class Session {
     if (!singer || this.final) return
     singer.hz = Number.isFinite(hz) && hz >= 65 && hz <= 1100 ? hz : 0
     singer.last = now
+    if (singer.hz) singer.voicedAt = now
+  }
+
+  live(now, playing) {
+    return [...this.singers.values()]
+      .filter((s) => s.active || s.score.sung)
+      .map((s) => ({
+        name: s.name,
+        active: s.active,
+        singing: !!(playing && s.active && now - s.voicedAt < 600),
+        points: s.score.result()?.points ?? null,
+      }))
+      .sort((a, b) => Number(b.singing) - Number(a.singing) || Number(b.active) - Number(a.active))
   }
 
   sample(reference, now) {
