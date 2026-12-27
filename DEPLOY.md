@@ -4,9 +4,17 @@ Entrambe le modalità usano lo stesso index.html e gli stessi moduli in src. Evi
 
 ## GitHub Pages
 
-Pubblica la radice del branch scelto in Settings → Pages. I percorsi relativi supportano anche /Karaoke/. Il QR usa l’indirizzo della pagina corrente. Three.js, Manrope, il generatore QR e PeerJS sono caricati da jsDelivr. PeerJS usa il servizio pubblico di segnalazione e connessioni WebRTC tra dispositivi. Le reti che bloccano WebRTC o i servizi esterni possono impedire l’accesso. In quel caso usa la modalità Node.
+Pubblica la radice del branch scelto in Settings → Pages. I percorsi relativi supportano anche /Karaoke/. Il QR usa l’indirizzo della pagina corrente. Three.js e Manrope vengono caricati da jsDelivr. QR e PeerJS sono distribuiti insieme all’app in `src/vendor`, con le licenze MIT. Le copie corrispondono a `qrcode-generator@2.0.4/dist/qrcode.mjs` e `peerjs@1.5.5/dist/peerjs.min.js`. PeerJS usa il servizio pubblico di segnalazione e connessioni WebRTC tra dispositivi. Le reti che bloccano WebRTC o i servizi esterni possono impedire l’accesso. In quel caso usa la modalità Node.
 
 I link video funzionano sempre senza chiave. Quando il servizio di ricerca non è disponibile, l’app offre la ricerca su YouTube e accetta il link scelto.
+
+## Stanze con Cloudflare Workers
+
+Il servizio facoltativo in `rooms/` è separato dalla ricerca. Inoltra i dati della partita via WebSocket e funziona anche senza WebRTC. Configura `SITE_ORIGIN` con l’origine del sito, senza percorso. Una stanza corrisponde a un Durable Object con un massimo di 12 ospiti. Il servizio non scrive nella memoria persistente e non richiede chiavi YouTube.
+
+Per verificare in locale, avvia `npx wrangler dev -c rooms/wrangler.jsonc --port 8793` ed esegui `node rooms/check.mjs` da un altro terminale. Il test usa l’origine di GitHub Pages di questo progetto. Per pubblicare nell’account Cloudflare previsto usa `npx wrangler deploy -c rooms/wrangler.jsonc`. Configura `relay` in `src/room.js` con l’indirizzo WebSocket del servizio seguito da `/rooms`. Una stringa vuota seleziona la modalità diretta. Il server Node usa sempre il proprio percorso `/rooms`.
+
+I codici del servizio Cloudflare hanno otto cifre e iniziano con zero. Se il servizio non risponde alla creazione, l’app prova PeerJS. Il telefono usa il codice per scegliere lo stesso servizio dell’host. Al cambio di versione ricarica entrambe le pagine e crea una nuova stanza.
 
 ## Ricerca condivisa con Cloudflare Workers
 

@@ -1,8 +1,22 @@
+// Preserve PeerJS's servers and credentials. Offer TURN over TCP as well on
+// networks where UDP is unavailable, without modifying the library's defaults.
+export function peerOptions(config) {
+  if (!config?.iceServers) return {}
+  const iceServers = config.iceServers.map((server) => {
+    const urls = Array.isArray(server.urls) ? server.urls : [server.urls]
+    const tcp = urls.filter((url) => /^turn:[^?]+$/.test(url)).map((url) => url + '?transport=tcp')
+    return tcp.length ? { ...server, urls: [...urls, ...tcp] } : server
+  })
+  return { config: { ...config, iceServers } }
+}
+
 // A signalling outage can prevent new joins while existing data channels still work.
 export function peerRoom(Peer, code, ready, receive, fail, status) {
   const id = code || String(10000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90000000))
   const address = 'karaoke-night-v3-' + id
-  const peer = new Peer(code ? undefined : address)
+  // Assign the phone ID here, avoiding a separate HTTP request before signalling.
+  const phoneId = () => 'phone-' + crypto.getRandomValues(new Uint32Array(4)).join('-')
+  const peer = new Peer(code ? phoneId() : address, peerOptions(globalThis.peerjs?.util.defaultConfig))
   const guests = new Map()
   let channel,
     retry,
@@ -46,7 +60,12 @@ export function peerRoom(Peer, code, ready, receive, fail, status) {
       opened = true
       return ready(id)
     }
-    channel = peer.connect(address, { reliable: true })
+    status('Stanza richiesta. Collegamento diretto all’host…')
+    try {
+      channel = peer.connect(address, { reliable: true })
+    } catch {
+      return fail('Collegamento diretto non disponibile in questo browser.')
+    }
     if (!channel) return closed()
     channel.on('open', () => {
       opened = true

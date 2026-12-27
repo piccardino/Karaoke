@@ -610,6 +610,10 @@ input::file-selector-button {
 #content .outline {
   border-radius: 12px;
 }
+#roomAudio {
+  display: block;
+  margin-top: 8px;
+}
 #qr {
   width: min(216px, 100%);
   margin: auto;
@@ -1353,11 +1357,14 @@ body:not(.wide) #wideSync,
   background: var(--accent);
   color: var(--ink);
 }
+.wide #player:has(#wideMic[hidden]) #track {
+  --mic-space: 0px;
+}
 .wide #track {
   position: absolute;
   top: max(10px, env(safe-area-inset-top));
   left: max(16px, env(safe-area-inset-left));
-  right: calc(175px + env(safe-area-inset-right));
+  right: calc(125px + var(--mic-space, 50px) + env(safe-area-inset-right));
   line-height: 43px;
   font-size: clamp(14px, 1.9vw, 24px);
   white-space: nowrap;
@@ -1366,7 +1373,7 @@ body:not(.wide) #wideSync,
   margin: 0;
 }
 .wide .withText #track {
-  right: calc(225px + env(safe-area-inset-right));
+  right: calc(175px + var(--mic-space, 50px) + env(safe-area-inset-right));
 }
 .wide .stage {
   flex: 1;
