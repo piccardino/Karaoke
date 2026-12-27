@@ -1,4 +1,7 @@
 import { pitch } from './pitch.js'
+import { trackUrl } from './catalog.js'
+import { lineAt } from './lyrics.js'
+import { frequency, wav } from './instruments.js'
 
 let context
 function wake() {
@@ -72,6 +75,55 @@ export async function localPlayer(file, guide, onEnd, signal) {
     return ctx.decodeAudioData(bytes)
   }
   const [mix, vocal] = await Promise.all([decode(file), guide && decode(guide)])
+  return bufferPlayer(ctx, mix, vocal, onEnd, signal)
+}
+
+async function prepareArrangement(seed, signal) {
+  const response = await fetch(trackUrl(seed), { signal, cache: 'no-store' })
+  if (!response.ok) throw Error('Base non disponibile')
+  const bytes = await response.arrayBuffer()
+  signal.throwIfAborted()
+  const worker = new Worker(new URL('./arrangement-worker.js', import.meta.url), { type: 'module' })
+  let cancel
+  try {
+    return await new Promise((resolve, reject) => {
+      cancel = () => reject(signal.reason)
+      signal.addEventListener('abort', cancel, { once: true })
+      worker.onmessage = ({ data }) => resolve(data)
+      worker.onerror = () => reject(Error('Errore di lettura MIDI'))
+      worker.postMessage(bytes, [bytes])
+    })
+  } finally {
+    signal.removeEventListener('abort', cancel)
+    worker.terminate()
+  }
+}
+
+export function targetAt(melody, t) {
+  const current = melody[lineAt(melody, t)]
+  return current && t < current.end ? frequency(current.key) : 0
+}
+
+export async function catalogPlayer(seed, onEnd, signal) {
+  const ctx = wake()
+  const { mix, guide, rate, melody } = await prepareArrangement(seed, signal)
+  signal.throwIfAborted()
+  const buffer = (data) => {
+    const audio = ctx.createBuffer(1, data.length, rate)
+    audio.copyToChannel(data, 0)
+    return audio
+  }
+  const backing = buffer(mix)
+  const controls = await bufferPlayer(ctx, backing, buffer(guide), onEnd, signal)
+  return {
+    ...controls,
+    melody,
+    reference: (t) => targetAt(melody, t),
+    exportBase: () => new Blob([wav(backing.getChannelData(0), rate)], { type: 'audio/wav' }),
+  }
+}
+
+async function bufferPlayer(ctx, mix, vocal, onEnd, signal) {
   const stereo = mix.numberOfChannels === 2
   const adaptive = !vocal && stereo && (await enableFilter(ctx))
   signal?.throwIfAborted()

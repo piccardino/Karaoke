@@ -67,7 +67,7 @@
         <div class="wrap shortcuts">
           <div class="row spread quickHeading">
             <h2>Accesso rapido</h2>
-            <button class="outline" id="catalog" data-icon="list">Basi KaraFun</button>
+            <button class="outline" id="catalog" data-icon="list">Basi libere</button>
           </div>
           <div class="cards">
             <button data-action="room">
@@ -122,22 +122,11 @@
         <div class="stage">
           <div class="deck">
             <div id="video" hidden></div>
-            <div id="outside" hidden>
-              <strong>Base su KaraFun</strong>
-              <a class="primary" id="provider" data-icon="external" target="_blank" rel="noopener noreferrer"
-                >Apri su KaraFun</a
-              >
-              <small
-                >Avvia la base e regola la voce su KaraFun. Qui premi Play a inizio brano e Termina alla fine.
-                Mantieni questa pagina attiva per il punteggio.</small
-              >
-              <button id="instead" data-icon="youtube">Cerca su YouTube</button>
-            </div>
             <div id="record" hidden>
               <div class="vinyl"><img src="src/logo.svg" alt="" /></div>
             </div>
             <div class="timeline">
-              <small id="timerLabel" hidden>Timer punteggio</small> <span id="elapsed">0:00</span
+              <span id="elapsed">0:00</span
               ><input
                 id="seek"
                 aria-label="Posizione"
@@ -171,17 +160,29 @@
                 ></label
               ><small id="voiceNote"></small>
             </div>
+            <button id="saveBase" class="outline" data-icon="download" hidden>Scarica base WAV</button>
             <div id="versions" hidden>
               <small id="baseStatus" role="status"></small>
               <button id="alternate" class="outline" hidden></button>
             </div>
             <button id="findBase" hidden data-icon="youtube">Cerca versione karaoke</button>
-            <button id="otherCatalog" hidden data-icon="list">Cerca su KaraFun</button>
+            <button id="otherCatalog" hidden data-icon="list">Sfoglia le basi libere</button>
           </div>
           <div class="lyrics panel">
             <div class="row spread">
-              <strong data-icon="lyrics">Testo</strong
+              <strong data-icon="lyrics"><span id="textLabel">Testo</span></strong
               ><button data-action="lyrics" data-icon="sliders" class="outline">Sincronizza</button>
+            </div>
+            <div id="practice" hidden>
+              <small>Nota da cantare</small>
+              <strong id="targetNote"></strong>
+              <canvas
+                id="pianoRoll"
+                width="900"
+                height="240"
+                aria-label="Andamento della melodia guida"
+              ></canvas>
+              <span id="nextNote"></span>
             </div>
             <div class="lines" id="lines"></div>
             <small id="status" role="status"></small>

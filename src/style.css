@@ -390,8 +390,7 @@ h2 {
   font-weight: 800;
 }
 .quickHeading,
-.shelves,
-.catalogOptions {
+.shelves {
   flex-wrap: wrap;
 }
 #catalog,
@@ -401,16 +400,6 @@ h2 {
 }
 #otherCatalog {
   margin: auto;
-}
-#outside {
-  display: grid;
-  gap: 12px;
-  padding: 18px;
-  border-radius: 16px;
-  background: linear-gradient(130deg, #342653, #201933);
-}
-#timerLabel {
-  margin-right: auto;
 }
 .shelves button {
   font-size: 13px;
@@ -426,7 +415,7 @@ h2 {
   display: grid;
   gap: 4px;
   min-width: 0;
-  max-height: 34dvh;
+  max-height: 41dvh;
   overflow: auto;
 }
 #catalogSongs .item {
@@ -435,21 +424,72 @@ h2 {
 #catalogSongs small {
   font-size: 13px;
 }
-#catalogSongs a {
-  color: var(--accent);
-  font-size: 13px;
-  padding: 10px 6px;
+#catalogSongs .listen {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #47296a, #2e2049);
+  color: #e2caff;
 }
-.catalogOptions > * {
-  flex: 1;
-  font-size: 14px;
+#catalogSongs .listen svg {
+  width: 15px;
+  fill: currentColor;
 }
-#content #catalogForm {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+#catalogSongs small {
+  display: block;
+  color: var(--sub);
+  margin-top: 4px;
 }
-#catalogForm button {
-  padding: 10px 14px;
+#saveBase {
+  margin: 14px auto 0;
+}
+#practice {
+  margin: auto;
+  text-align: center;
+  width: 100%;
+  padding: 20px 0;
+}
+#practice small {
+  font-size: 12px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+#targetNote {
+  display: block;
+  line-height: 1.2;
+  font-size: clamp(34px, 6vw, 76px);
+  letter-spacing: -0.06em;
+  color: #82ffdb;
+}
+#nextNote {
+  color: #d8bfff;
+  font-size: 16px;
+}
+#pianoRoll {
+  display: block;
+  width: 100%;
+  max-height: 28dvh;
+  margin: 16px 0;
+  border-radius: 15px;
+  background: linear-gradient(90deg, #181021, #2a1c40);
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .wide #practice {
+    padding: 0;
+  }
+  .wide #practice small {
+    display: none;
+  }
+  .wide #targetNote {
+    font-size: 28px;
+  }
+  .wide #pianoRoll {
+    margin: 4px 0;
+    max-height: 23dvh;
+  }
 }
 .cards {
   display: grid;
@@ -1080,16 +1120,6 @@ input[type='range'] {
   background: none;
   text-shadow: 0 0 18px #f853bd55;
 }
-#catalogSongs a,
-#catalogForm button {
-  gap: 5px;
-}
-#catalogSongs a svg,
-#catalogForm svg,
-#allSongs svg {
-  width: 15px;
-  height: 15px;
-}
 body.guest,
 body.wide {
   padding: 0;
@@ -1270,7 +1300,7 @@ body.wide header {
 .wide #findBase,
 .wide #otherCatalog,
 .wide #record,
-.wide #instead {
+.wide #saveBase {
   display: none;
 }
 body:not(.wide) #wideMic {
@@ -1332,12 +1362,11 @@ body:not(.wide) #wideMic {
   grid-area: controls;
   gap: 8px;
 }
-.wide #video,
-.wide #outside {
+.wide #video {
   grid-area: source;
   min-width: 0;
 }
-.wide .stage:has(#video:not([hidden]), #outside:not([hidden])) {
+.wide .stage:has(#video:not([hidden])) {
   grid-template-areas: 'source lyrics' 'time controls';
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
@@ -1379,7 +1408,7 @@ body:not(.wide) #wideMic {
   .liveSinger {
     padding: 7px 14px;
   }
-  .wide .stage:has(#video:not([hidden]), #outside:not([hidden])) {
+  .wide .stage:has(#video:not([hidden])) {
     grid-template-areas: 'source source' 'lyrics lyrics' 'time controls';
     grid-template-columns: 1fr auto;
     grid-template-rows: auto 1fr auto;
@@ -1398,7 +1427,7 @@ body:not(.wide) #wideMic {
     padding: 10px;
   }
   .wide #video iframe {
-    max-height: 34dvh;
+    max-height: 41dvh;
   }
   .wide #player {
     gap: 8px;
@@ -1463,23 +1492,44 @@ body:not(.wide) #wideMic {
     grid-template-columns: 1fr auto;
     margin-top: auto;
   }
-  .lyrics,
-  #outside strong,
-  #outside small {
+  .lyrics {
     display: none;
-  }
-  #outside {
-    background: none;
-    padding: 0;
-    justify-content: center;
   }
 }
-@media (max-height: 530px) and (orientation: landscape) {
-  .wide #outside {
-    padding: 8px;
-    gap: 4px;
-  }
-  .wide #outside small {
+
+#content .shelves {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+#shelves button {
+  font-size: clamp(11px, 3.2vw, 13px);
+  padding: 10px 0;
+}
+#catalogSongs {
+  scrollbar-width: thin;
+}
+#catalogSongs .item button.icon {
+  min-width: 37px;
+  min-height: 42px;
+}
+@media (max-width: 760px) {
+  body:not(.wide) .practicing #record {
     display: none;
+  }
+  body:not(.wide) .practicing .timeline {
+    margin-top: 0;
+  }
+  body:not(.wide) .practicing .stage {
+    gap: 12px;
+  }
+  body:not(.wide) .practicing .deck {
+    padding-block: 14px;
+  }
+  body:not(.wide) .practicing #practice {
+    padding: 8px 0;
+  }
+  body:not(.wide) .practicing #pianoRoll {
+    margin: 8px 0;
   }
 }
