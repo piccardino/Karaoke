@@ -49,19 +49,30 @@ Il lettore carica dal sito solo il MIDI selezionato e prepara l’audio sul disp
 
 | Sorgente | Controllo voce | Punteggio |
 | --- | --- | --- |
-| YouTube | Player ufficiale e selezione di un video karaoke alternativo | Canto libero |
+| YouTube | Player ufficiale e selezione di un video karaoke alternativo | Canto libero o guida UltraStar importata |
 | Basi libere | Pianoforte guida separato | Intonazione rispetto alle note MIDI e presenza |
-| File stereo | Filtro stereo in tempo reale. Può ridurre anche strumenti al centro | Canto libero |
-| File mono | Volume generale | Canto libero |
+| File stereo | Filtro stereo in tempo reale. Può ridurre anche strumenti al centro | Canto libero o guida UltraStar importata |
+| File mono | Volume generale | Canto libero o guida UltraStar importata |
 | Base strumentale e voce isolata | Volume indipendente della voce, anche a zero | Confronto con la voce guida |
 
 In **Carica brano**, l’opzione **Riduci la voce all’apertura** imposta il cursore al 20% su stereo e tracce separate. Con un file stereo, il filtro confronta canali e frequenze su finestre di 1024 campioni per attenuare il centro nella banda vocale. Il valore esprime la regolazione del filtro, senza garantire una precisa percentuale di voce residua. A 100% il mix è integro. Se AudioWorklet non è disponibile, viene usato un filtro centrale più semplice.
 
 Per il confronto carica due file locali già allineati allo stesso istante iniziale. La voce guida deve essere monofonica, preferibilmente pulita e senza cori. L’analisi usa il primo canale. Il limite complessivo è 125 MB e il browser decodifica l’audio in memoria. L’app non crea copie audio su disco. Home, cambio brano e uscita dalla pagina rilasciano i riferimenti ai file e fermano il filtro. I file originali sul dispositivo rimangono intatti. YouTube rimane nel player ufficiale, senza download, estrazione o cache dell’audio.
 
-Ogni 100 ms il rilevatore YIN cerca una frequenza nel segnale del microfono. Con la guida il voto considera la distanza dalla nota di riferimento, accetta altre ottave e ignora le pause della guida. Due semitoni di errore azzerano il credito del singolo campione. In canto libero misura la stabilità tra campioni consecutivi e, se possibile, esclude pause indicate nel testo. In questo caso una nota fissa può ottenere un voto elevato. Il voto non certifica la melodia, il ritmo o le parole cantate.
+## Come cantare con le note
 
-Il risultato moltiplica la precisione media per la radice della frazione di campioni con voce. Servono almeno 15 campioni sonori. Rientro dalle casse, rumore, latenza e cambi di registro possono alterare la valutazione. Prova con il telefono vicino alla bocca, a distanza dalle casse.
+Apri una **Base libera** per provare subito il canto guidato. Le barre viola rappresentano le note in arrivo. La barra chiara indica la nota da cantare quando passa sulla linea verticale. Ogni microfono ha un colore diverso. Se la tua voce è bassa rispetto alla nota vedrai **Sali**, se è alta **Scendi**, se sei entro mezzo semitono **Preciso**. Puoi cantare la melodia in un’altra ottava.
+
+Puoi usare anche una traccia vocale isolata insieme a una base locale. In questo caso il browser stima l’altezza delle note e i loro confini dal segnale. Su YouTube o su un file audio puoi usare **Sincronizza** per importare un [file UltraStar](https://usdx.eu/format/) TXT che hai il diritto di usare, allineato alla versione che ascolti. L’app legge le sillabe e le note di una singola parte a tempo costante con tempi assoluti. I passaggi parlati e liberi mantengono le parole e restano fuori dal confronto melodico. L’app ignora i percorsi multimediali contenuti nel TXT. I tasti di regolazione spostano insieme le note importate e il testo. Caricare o disattivare la guida azzera il turno.
+
+## Punteggio e combo
+
+Ogni 100 ms il dispositivo stima la frequenza della voce con YIN. Servono almeno 15 campioni sonori validi. La presenza è la frazione di campioni con voce nei momenti valutati. Il voto è arrotondato su 100 e le combo sono mostrate a parte.
+
+- **Canto guidato**. Il 60% del voto misura la precisione media moltiplicata per la radice della presenza. La precisione di un campione scende da 100% a zero in due semitoni. Il 20% valuta gli attacchi, cioè il primo campione entro un semitono per ogni nota. Il credito è pieno entro 150 ms e scende a zero dopo 500 ms. L’ultimo 20% è la tenuta, la frazione di campioni entro un semitono. Le pause della guida sono escluse. Una nota con almeno il 70% di tenuta e almeno metà del credito per l’attacco prolunga la combo.
+- **Canto libero**. In assenza di guida il grafico mostra solo le voci rilevate. Il voto parte dalla stabilità tra campioni consecutivi moltiplicata per la radice della presenza. La varietà pesa con un fattore da 0,4 a 1. Ogni cambiamento di almeno un semitono deve stabilizzarsi su due letture vicine. Il fattore raggiunge il massimo con una variazione ogni 20 campioni sonori in media. Una frequenza perfettamente costante arriva al massimo a 40/100. Con testo sincronizzato le entrate stimate all’inizio della riga modulano il risultato fino al 15%. La combo premia righe con cambi di nota e buona continuità, oppure finestre di tre secondi senza testo sincronizzato.
+
+Il canto libero non verifica la melodia originale. Nessuna modalità verifica le parole pronunciate. Rientro dalle casse, rumore e latenza possono alterare il voto. Tieni il telefono vicino alla bocca, a distanza dalle casse.
 
 ## Dati e servizi
 

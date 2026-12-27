@@ -1514,3 +1514,124 @@ body:not(.wide) #wideSync,
     margin: 8px 0;
   }
 }
+
+/* The note lane shares the lyric panel. Keep the current line readable on narrow displays. */
+#lane {
+  text-align: center;
+  width: 100%;
+  min-width: 0;
+}
+.practicing #lane {
+  margin: auto;
+}
+#laneMode {
+  display: block;
+  color: #c4afd9;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 700;
+  margin: 12px auto 0;
+}
+.practicing #laneMode,
+#player:not(.practicing) #nextNote {
+  display: none;
+}
+#player:not(.practicing) #pianoRoll {
+  margin: 8px 0;
+  height: clamp(72px, 13dvh, 130px);
+}
+#player:not(.practicing) #lane {
+  margin: 0 auto 4px;
+  max-width: 980px;
+}
+#practice {
+  padding-bottom: 0;
+}
+#scores span {
+  font-size: 14px;
+  color: var(--singer);
+  font-variant-numeric: tabular-nums;
+}
+#scores span:before {
+  content: '';
+  display: inline-block;
+  background: currentColor;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+}
+.liveSinger.singing small {
+  color: var(--singer);
+}
+.liveSinger.singing small:before {
+  background: var(--singer);
+  box-shadow: 0 0 12px var(--singer);
+}
+.liveSinger small {
+  flex-wrap: wrap;
+  column-gap: 5px;
+  row-gap: 2px;
+}
+.liveSinger em,
+.bestCombo {
+  color: #ffe193;
+  background: #ffce5417;
+  border-radius: 20px;
+  padding: 2px 7px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.bestCombo {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 13px;
+  padding: 4px 10px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+  margin-top: 8px;
+}
+.metrics span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  gap: 4px;
+}
+.metrics span b {
+  font-size: 14px;
+  color: #e3daf5;
+}
+@media (max-width: 420px) {
+  #content .metrics {
+    grid-template-columns: 1fr;
+  }
+  .liveSinger small {
+    font-size: 10px;
+    letter-spacing: 0.05em;
+  }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .wide #player:not(.practicing) #pianoRoll {
+    height: clamp(36px, 14dvh, 72px);
+    margin: 2px 0;
+  }
+  .wide #laneMode {
+    display: none;
+  }
+  .wide #player:not(.practicing) #lane {
+    margin: 0 auto;
+  }
+  .wide .lyrics:has(#lane:not([hidden])) .lines:not(.plain) > div:first-child {
+    display: none;
+  }
+  .wide .lyrics:has(#lane:not([hidden])) .lines strong {
+    margin: 3px 0;
+  }
+}
