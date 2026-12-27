@@ -6,7 +6,7 @@ import { parseChart } from './chart.js'
 import { microphone, localPlayer, catalogPlayer, targetAt } from './audio.js'
 import { isBacking, matchBacking } from './backing.js'
 import { picks, ranges, filterPicks } from './catalog.js'
-import { note } from './pitch.js'
+import { note, voiceGate } from './pitch.js'
 import { Session } from './session.js'
 import { metadata, parseLRC, lookup, lineAt, wordAt } from './lyrics.js'
 import { videoId, search, embed, searchEndpoint } from './youtube.js'
@@ -540,6 +540,7 @@ dialog.addEventListener('close', () => {
   if (!dialog.open) clearFiles()
 })
 let drawPractice, idleSince, chart
+let freeGraph = false
 function guidedMode() {
   return !!chart || player?.mode === 'guide'
 }
@@ -776,14 +777,28 @@ async function loadText() {
 function lyrics() {
   if (!player) return notice('Attendi il caricamento del brano.')
   modal(
-    'Sincronizza testo',
+    'Testo e microfono',
     '<div class="row spread"><button id="delay" class="outline">− 0,25 s</button><b id="offset"></b><button id="advance" class="outline">+ 0,25 s</button></div>' +
       '<small>Il segno + anticipa le righe. Il segno − le ritarda.</small>' +
+      (guidedMode()
+        ? ''
+        : '<label class="toggle"><input id="freeGraph" type="checkbox"><span></span>Grafico nel canto libero</label>') +
+      '<details><summary>Microfono dell’host</summary><div class="stack">' +
+      micControls +
+      '</div></details>' +
       '<label>Importa LRC, TXT o guida UltraStar<input id="import" type="file" accept=".lrc,.txt"></label>' +
       '<small>Con un TXT UltraStar a voce singola puoi seguire le note anche su YouTube. Il ritardo sposta insieme testo e note. Cambiare guida azzera il punteggio.</small>' +
       (chart ? '<button id="removeGuide" class="outline">Disattiva guida UltraStar</button>' : '') +
       '<form id="match"><label>Titolo<input id="titleField" required></label><label>Artista<input id="artistField"></label><button class="primary">Cerca su LRCLIB</button></form>',
   )
+  bindMicControls()
+  if ($('freeGraph')) {
+    $('freeGraph').checked = freeGraph
+    $('freeGraph').onchange = (e) => {
+      freeGraph = e.target.checked
+      tick()
+    }
+  }
   if (chart)
     $('removeGuide').onclick = () => {
       updateText({ lines }, 'Guida UltraStar disattivata')
@@ -966,7 +981,7 @@ function tick(sample = false) {
   if (!$('seek').matches(':active')) $('seek').value = Math.min(time, duration || 1)
   if (sample && !finished && playing && (singers.size || round.disconnected.size)) grade(time)
   const practice = guidedMode() && !lines.length && !plain
-  const lane = !!drawPractice && (guidedMode() || [...singers.values()].some((s) => s.active))
+  const lane = !!drawPractice && (guidedMode() || (freeGraph && [...singers.values()].some((s) => s.active)))
   $('lane').hidden = !lane
   if (lane) drawPractice(time, singers, chart ? shift : 0)
   const view = lyricWindow(time + shift)
@@ -996,6 +1011,7 @@ function stopMic() {
   else keepScreen()
   react(0)
   $('phoneMic').classList.remove('voiced')
+  $('wideMic').style.removeProperty('--level')
   updateMicButtons()
 }
 function updateMicButtons() {
@@ -1015,7 +1031,17 @@ function updateMicButtons() {
       icon('mic') + (mic ? 'Spegni microfono' : micPending ? 'Consenti accesso…' : 'Attiva microfono')
     node.disabled = micPending
   })
-  document.querySelectorAll('.reading').forEach((node) => (node.textContent = mic ? 'In ascolto…' : ''))
+  if (dialog.open && $('micEcho')) {
+    $('micEcho').disabled = $('micDevice').disabled = micPending
+    $('micSource').textContent = mic ? mic.label || 'Microfono attivo' : 'Microfono spento'
+    if (mic && typeof mic.echo === 'boolean' && mic.echo !== micOptions.echo)
+      $('micSource').textContent += mic.echo
+        ? ' · Eco sempre ridotta dal dispositivo'
+        : ' · Riduzione eco non disponibile'
+    $('micLevel').value = 0
+    $('micReading').textContent = mic ? 'In ascolto…' : ''
+    if (mic) listInputs()
+  }
 }
 async function toggleMic() {
   if (mic) return stopMic()
@@ -1024,12 +1050,15 @@ async function toggleMic() {
   micPending = true
   updateMicButtons()
   try {
-    const input = await microphone(() => {
-      if (token === micToken) {
-        stopMic()
-        notice('Microfono scollegato. Riattivalo per continuare.')
-      }
-    })
+    const input = await microphone(
+      () => {
+        if (token === micToken) {
+          stopMic()
+          notice('Microfono scollegato. Riattivalo per continuare.')
+        }
+      },
+      guestName ? { echo: false } : micOptions,
+    )
     if (token !== micToken) {
       input.close()
       return
@@ -1051,14 +1080,56 @@ async function toggleMic() {
     }
   }
 }
+const micOptions = { echo: true, deviceId: '' }
+const micControls = `
+  <div class="signal">
+    <small id="micSource"></small>
+    <progress id="micLevel" value="0" max="1" aria-label="Livello del microfono"></progress>
+    <div id="micReading" class="reading"></div>
+  </div>
+  ${button('toggleMic', 'Attiva microfono', 'mic', 'primary')}
+  <label hidden>Ingresso audio<select id="micDevice"></select></label>
+  <label class="toggle"><input id="micEcho" type="checkbox"><span></span>Riduci eco della base</label>
+  <small>Con l’altoparlante la riduzione eco aiuta a escludere la base dal voto. Se il suono cambia, prova a disattivarla a volume moderato. Ogni modifica riavvia il microfono.</small>`
+
+async function listInputs() {
+  const select = $('micDevice')
+  if (!navigator.mediaDevices?.enumerateDevices) return
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices()
+    if (select !== $('micDevice')) return
+    const inputs = devices.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default')
+    select.replaceChildren(new Option('Automatico', ''))
+    inputs.forEach((d, i) => select.add(new Option(d.label || 'Microfono ' + (i + 1), d.deviceId)))
+    select.value = micOptions.deviceId
+    if (select.selectedIndex < 0) select.value = ''
+    select.parentElement.hidden = inputs.length < 2 && !micOptions.deviceId
+  } catch {
+    // The browser may allow recording but hide the device list.
+  }
+}
+function bindMicControls() {
+  $('micEcho').checked = micOptions.echo
+  function apply() {
+    micOptions.echo = $('micEcho').checked
+    micOptions.deviceId = $('micDevice').value || ''
+    if (mic) {
+      stopMic()
+      toggleMic()
+    }
+  }
+  $('micDevice').onchange = $('micEcho').onchange = apply
+  updateMicButtons()
+  if (!mic) listInputs()
+}
 function testMic() {
   modal(
     'Prova microfono',
-    '<p>Canta una nota per controllare il microfono. Usa le cuffie per ridurre il rientro della base.</p><div class="reading"></div>' +
-      button('toggleMic', 'Attiva microfono', 'mic', 'primary') +
-      '<small>La prova termina quando chiudi questa finestra.</small>',
+    '<p>Canta una nota tenuta. La barra indica il livello del suono, anche se la nota è incerta.</p>' +
+      micControls +
+      '<small>Chiudendo la prova il microfono si spegne. Le scelte restano attive fino a quando ricarichi la pagina.</small>',
   )
-  updateMicButtons()
+  bindMicControls()
 }
 dialog.addEventListener('close', () => {
   if ($('modalTitle').textContent === 'Prova microfono') stopMic()
@@ -1275,9 +1346,16 @@ document.addEventListener('click', (e) => {
 setInterval(() => {
   const hz = mic?.read() || 0
   if (mic) {
-    document
-      .querySelectorAll('.reading')
-      .forEach((node) => (node.textContent = note(hz) + (hz ? ' · ' + Math.round(hz) + ' Hz' : '')))
+    const level = Math.max(0, Math.min(1, 1 + Math.log10(mic.level) / 3.5))
+    if (wide) $('wideMic').style.setProperty('--level', Math.round(level * 360) + 'deg')
+    if (dialog.open && $('micLevel')) {
+      $('micLevel').value = level
+      $('micReading').textContent = hz
+        ? note(hz) + ' · ' + Math.round(hz) + ' Hz'
+        : mic.level < voiceGate
+          ? 'Segnale debole'
+          : 'Nota incerta'
+    }
     react(hz ? 1 : 0)
     if (guestName) $('phoneMic').classList.toggle('voiced', !!hz)
   }

@@ -27,7 +27,15 @@ Nel player tocca le quattro frecce in alto per aprire **Testo a schermo intero**
 
 Se il browser non consente lo schermo intero, la vista occupa lo spazio disponibile nella pagina. Usa lo stesso pulsante o Esc per uscire. Restano disponibili l’invito tramite QR e il microfono dell’host. Se canti anche tu, puoi impostare il tuo nome in **Impostazioni** prima del turno. Il nome rimane fino al ricaricamento della pagina.
 
-I cantanti con una voce rilevata negli ultimi 600 ms appaiono per primi, anche in duetto. Il punteggio su 100 compare dopo i primi 15 campioni validi. L’indicatore si aggiorna circa cinque volte al secondo. A fine brano i telefoni mostrano la classifica e tornano al microfono al turno successivo.
+I cantanti con una voce rilevata negli ultimi 300 ms appaiono per primi, anche in duetto. Il punteggio su 100 compare dopo i primi 15 campioni validi. L’indicatore si aggiorna circa cinque volte al secondo. A fine brano i telefoni mostrano la classifica e tornano al microfono al turno successivo.
+
+### Controllare il segnale e il suono
+
+Da **Prova microfono** o dai cursori a schermo intero apri i controlli del microfono. La barra e l’anello sul pulsante del microfono mostrano il livello in ingresso. Se la barra si muove ma leggi **Nota incerta**, il microfono riceve suono senza un’altezza abbastanza chiara. Prova a tenere una vocale vicino al telefono. Se il browser mostra più ingressi puoi scegliere il microfono da usare fino al ricaricamento della pagina.
+
+Se il brano sembra ovattato, confronta lo stesso passaggio con il microfono dell’host spento e acceso. Da **Microfono dell’host** puoi anche provare a disattivare **Riduci eco della base**. Tieni il volume moderato perché la base potrebbe contribuire al punteggio. Il dispositivo può ignorare la richiesta. Per separare riproduzione e microfono lascia spento il microfono dell’host e collega un altro telefono via QR. Se il suono resta ovattato anche a microfono spento, controlla quale versione del brano è in riproduzione.
+
+### Stanza e riconnessione
 
 La schermata della stanza indica quali microfoni sono accesi. Se PeerJS perde il servizio di segnalazione, l’app prova a riconnettersi mantenendo i canali già aperti. Se il collegamento dati si interrompe durante il canto, rientra dalla stessa scheda, senza ricaricarla, e riattiva il microfono. Se la stanza e il brano sono ancora attivi, l’host recupera il punteggio tramite un identificativo casuale temporaneo. Il tempo trascorso fuori dalla stanza conta come assenza.
 
@@ -67,10 +75,10 @@ Puoi usare anche una traccia vocale isolata insieme a una base locale. In questo
 
 ## Punteggio e combo
 
-Ogni 100 ms il dispositivo stima la frequenza della voce con YIN. Servono almeno 15 campioni sonori validi. La presenza è la frazione di campioni con voce nei momenti valutati. Il voto è arrotondato su 100 e le combo sono mostrate a parte.
+Ogni 100 ms il dispositivo stima la frequenza della voce con YIN su una finestra di 50 ms. Se la nota è incerta, controlla anche una finestra precedente nello stesso intervallo. La breve persistenza della nota a schermo non aggiunge punti. Servono almeno 15 campioni sonori validi. La presenza è la frazione di campioni con voce nei momenti valutati. Il voto è arrotondato su 100 e le combo sono mostrate a parte.
 
 - **Canto guidato**. Il 60% del voto misura la precisione media moltiplicata per la radice della presenza. La precisione di un campione scende da 100% a zero in due semitoni. Il 20% valuta gli attacchi, cioè il primo campione entro un semitono per ogni nota. Il credito è pieno entro 150 ms e scende a zero dopo 500 ms. L’ultimo 20% è la tenuta, la frazione di campioni entro un semitono. Le pause della guida sono escluse. Una nota con almeno il 70% di tenuta e almeno metà del credito per l’attacco prolunga la combo.
-- **Canto libero**. In assenza di guida il grafico mostra solo le voci rilevate. Il voto parte dalla stabilità tra campioni consecutivi moltiplicata per la radice della presenza. La varietà pesa con un fattore da 0,4 a 1. Ogni cambiamento di almeno un semitono deve stabilizzarsi su due letture vicine. Il fattore raggiunge il massimo con una variazione ogni 20 campioni sonori in media. Una frequenza perfettamente costante arriva al massimo a 40/100. Con testo sincronizzato le entrate stimate all’inizio della riga modulano il risultato fino al 15%. La combo premia righe con cambi di nota e buona continuità, oppure finestre di tre secondi senza testo sincronizzato.
+- **Canto libero**. La nota rilevata appare vicino al nome. Per vedere anche la traccia della voce attiva **Grafico nel canto libero** da **Sincronizza** o dal pulsante con i cursori a schermo intero. Il voto parte dalla stabilità tra campioni consecutivi moltiplicata per la radice della presenza. La varietà pesa con un fattore da 0,4 a 1. Ogni cambiamento di almeno un semitono deve stabilizzarsi su due letture vicine. Il fattore raggiunge il massimo con una variazione ogni 20 campioni sonori in media. Una frequenza perfettamente costante arriva al massimo a 40/100. Con testo sincronizzato le entrate stimate all’inizio della riga modulano il risultato fino al 15%. La combo premia righe con cambi di nota e buona continuità, oppure finestre di tre secondi senza testo sincronizzato.
 
 Il canto libero non verifica la melodia originale. Nessuna modalità verifica le parole pronunciate. Rientro dalle casse, rumore e latenza possono alterare il voto. Tieni il telefono vicino alla bocca, a distanza dalle casse.
 

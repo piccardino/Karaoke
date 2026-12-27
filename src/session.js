@@ -1,4 +1,4 @@
-import { Score } from './pitch.js'
+import { Score, note } from './pitch.js'
 
 // Keep the live roster separate from the final standings. An audience member
 // without a microphone must not affect a singer's score.
@@ -77,21 +77,28 @@ export class Session {
     if (!singer || this.final) return
     singer.hz = Number.isFinite(hz) && hz >= 65 && hz <= 1100 ? hz : 0
     singer.last = now
-    if (singer.hz) singer.voicedAt = now
+    if (singer.hz) {
+      singer.voicedAt = now
+      singer.lastNote = note(singer.hz)
+    }
   }
 
   live(now, playing) {
     return [...this.singers.values()]
       .filter((s) => s.active || s.score.sung)
-      .map((s) => ({
-        name: s.name,
-        active: s.active,
-        singing: !!(playing && s.active && now - s.voicedAt < 600),
-        points: s.score.result()?.points ?? null,
-        color: s.color,
-        combo: s.score.combo,
-        feedback: playing && s.active ? s.score.feedback : '',
-      }))
+      .map((s) => {
+        // Keep a short visual hold through consonants, independent of grading.
+        const singing = !!(playing && s.active && now - s.voicedAt < 300)
+        return {
+          name: s.name,
+          active: s.active,
+          singing,
+          points: s.score.result()?.points ?? null,
+          color: s.color,
+          combo: s.score.combo,
+          feedback: singing ? s.score.feedback || s.lastNote : '',
+        }
+      })
       .sort((a, b) => Number(b.singing) - Number(a.singing) || Number(b.active) - Number(a.active))
   }
 

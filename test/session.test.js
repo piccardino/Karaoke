@@ -70,3 +70,18 @@ test('live view highlights recent voices, preserves duets and drops stale or mut
   round.reset()
   assert.equal(round.live(2700, true)[0].points, null)
 })
+
+test('live note during an ungraded break is purely visual and expires promptly', () => {
+  const round = new Session()
+  round.join('host', 'Alex')
+  round.setMic('host', true)
+  round.read('host', 110, 0)
+  round.sample(0, 0)
+  assert.equal(round.live(0, true)[0].feedback, 'La2')
+  round.read('host', 0, 100)
+  round.sample(undefined, 100)
+  assert.equal(round.live(200, true)[0].feedback, 'La2')
+  assert.equal(round.singers.get('host').score.sung, 0)
+  assert.equal(round.live(300, true)[0].feedback, '')
+  assert.equal(round.live(300, true)[0].singing, false)
+})
