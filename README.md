@@ -18,7 +18,7 @@ Apri [localhost sulla porta 3000](http://localhost:3000). Per i telefoni usa un 
 
 1. Premi **Crea stanza** e mostra il QR. In alternativa usa **Unisciti** e il codice a otto cifre. La stanza ammette fino a 12 ospiti. Condividi il codice solo con i partecipanti.
 2. Ogni ospite sceglie un nome e tocca il microfono per accenderlo o spegnerlo. Mantieni aperte le pagine. Dove supportato, l’app chiede di tenere lo schermo acceso durante la riproduzione e quando il microfono è attivo. Per cantare anche dal dispositivo principale disattiva **Solo microfoni esterni** nel pannello del QR e attiva il microfono nel player.
-3. Cerca un titolo su YouTube, incolla un link oppure apri **Basi libere** o **Carica brano**. Usa **Sincronizza** per correggere titolo e artista, cercare su LRCLIB o importare un LRC. Il tasto + anticipa le righe di 250 ms, il tasto − le ritarda. Se il file Enhanced LRC include i tempi delle parole, la parola corrente viene evidenziata sullo schermo principale. Se manca un testo temporizzato, il testo semplice si legge a scorrimento solo sull’host.
+3. Cerca un titolo su YouTube, incolla un link oppure apri **Basi libere** o **Carica brano**. Usa **Sincronizza** per correggere titolo e artista, ripetere la ricerca del testo sincronizzato o importare un LRC. Il tasto + anticipa le righe di 250 ms, il tasto − le ritarda. Se il file Enhanced LRC include i tempi delle parole, la parola corrente viene evidenziata sullo schermo principale. Se manca un testo temporizzato, il testo semplice si legge a scorrimento solo sull’host.
 4. Avvia il brano. Il risultato compare alla fine o con **Termina**. Chi ascolta senza attivare il microfono resta fuori dalla classifica. I risultati restano fissi anche se un ospite esce. I microfoni si spengono al termine. Riattivali per un altro giro. La stanza resta aperta finché l’host la chiude o si disconnette.
 
 ## Schermo intero dell’host
@@ -27,7 +27,7 @@ Nel player tocca le quattro frecce in alto per aprire **Testo a schermo intero**
 
 Se il browser non consente lo schermo intero, la vista occupa lo spazio disponibile nella pagina. Usa lo stesso pulsante o Esc per uscire. Restano disponibili l’invito tramite QR e il microfono dell’host. Se canti anche tu, puoi impostare il tuo nome in **Impostazioni** prima del turno. Il nome rimane fino al ricaricamento della pagina.
 
-I cantanti con una voce rilevata negli ultimi 300 ms appaiono per primi, anche in duetto. Il punteggio su 100 compare dopo i primi 15 campioni validi. L’indicatore si aggiorna circa cinque volte al secondo. A fine brano i telefoni mostrano la classifica e tornano al microfono al turno successivo.
+I cantanti con una voce rilevata negli ultimi 300 ms appaiono per primi, anche in duetto. Nelle modalità Intonazione e Ritmo il voto su 100 compare dopo i primi 15 campioni validi. L’indicatore si aggiorna circa cinque volte al secondo. A fine brano i telefoni mostrano la classifica e tornano al microfono al turno successivo.
 
 ### Controllare il segnale e il suono
 
@@ -61,10 +61,10 @@ Il lettore carica dal sito solo il MIDI selezionato e prepara l’audio sul disp
 
 | Sorgente | Controllo voce | Punteggio |
 | --- | --- | --- |
-| YouTube | Player ufficiale e selezione di un video karaoke alternativo | Canto libero o guida UltraStar importata |
+| YouTube | Player ufficiale e selezione di un video karaoke alternativo | Intonazione con guida UltraStar, ritmo con testo sincronizzato, altrimenti senza voto |
 | Basi libere | Pianoforte guida separato | Intonazione rispetto alle note MIDI e presenza |
-| File stereo | Filtro stereo in tempo reale. Può ridurre anche strumenti al centro | Canto libero o guida UltraStar importata |
-| File mono | Volume generale | Canto libero o guida UltraStar importata |
+| File stereo | Filtro stereo in tempo reale. Può ridurre anche strumenti al centro | Intonazione con guida UltraStar, ritmo con testo sincronizzato, altrimenti senza voto |
+| File mono | Volume generale | Intonazione con guida UltraStar, ritmo con testo sincronizzato, altrimenti senza voto |
 | Base strumentale e voce isolata | Volume indipendente della voce, anche a zero | Confronto con la voce guida |
 
 In **Carica brano**, l’opzione **Riduci la voce all’apertura** imposta il cursore al 20% su stereo e tracce separate. Con un file stereo, il filtro confronta canali e frequenze su finestre di 1024 campioni per attenuare il centro nella banda vocale. Il valore esprime la regolazione del filtro, senza garantire una precisa percentuale di voce residua. A 100% il mix è integro. Se AudioWorklet non è disponibile, viene usato un filtro centrale più semplice.
@@ -77,18 +77,21 @@ Apri una **Base libera** per provare subito il canto guidato. Le barre viola rap
 
 Puoi usare anche una traccia vocale isolata insieme a una base locale. In questo caso il browser stima l’altezza delle note e i loro confini dal segnale. Su YouTube o su un file audio puoi usare **Sincronizza** per importare un [file UltraStar](https://usdx.eu/format/) TXT che hai il diritto di usare, allineato alla versione che ascolti. L’app legge le sillabe e le note di una singola parte a tempo costante con tempi assoluti. I passaggi parlati e liberi mantengono le parole e restano fuori dal confronto melodico. L’app ignora i percorsi multimediali contenuti nel TXT. I tasti di regolazione spostano insieme le note importate e il testo. Caricare o disattivare la guida azzera il turno.
 
+Su YouTube il browser dell’host conserva il TXT UltraStar importato e la regolazione dei tempi per l’identificativo esatto del video. Riaprendo quel video la guida ha precedenza sulla ricerca di basi alternative e di testi. Per cancellarla apri **Sincronizza → Disattiva e rimuovi guida**. Se lo spazio locale è esaurito, la guida resta utilizzabile per il turno. Usa solo file che puoi utilizzare e conservare.
+
 ## Punteggio e combo
 
 Ogni 100 ms il dispositivo stima la frequenza della voce con YIN su una finestra di 50 ms. Se la nota è incerta, controlla anche una finestra precedente nello stesso intervallo. La breve persistenza della nota a schermo non aggiunge punti. Servono almeno 15 campioni sonori validi. La presenza è la frazione di campioni con voce nei momenti valutati. Il voto è arrotondato su 100 e le combo sono mostrate a parte.
 
 - **Canto guidato**. Il 60% del voto misura la precisione media moltiplicata per la radice della presenza. La precisione di un campione scende da 100% a zero in due semitoni. Il 20% valuta gli attacchi, cioè il primo campione entro un semitono per ogni nota. Il credito è pieno entro 150 ms e scende a zero dopo 500 ms. L’ultimo 20% è la tenuta, la frazione di campioni entro un semitono. Le pause della guida sono escluse. Una nota con almeno il 70% di tenuta e almeno metà del credito per l’attacco prolunga la combo.
-- **Canto libero**. La nota rilevata appare vicino al nome. Per vedere anche la traccia della voce attiva **Grafico nel canto libero** da **Sincronizza** o dal pulsante con i cursori a schermo intero. Il voto parte dalla stabilità tra campioni consecutivi moltiplicata per la radice della presenza. La varietà pesa con un fattore da 0,4 a 1. Ogni cambiamento di almeno un semitono deve stabilizzarsi su due letture vicine. Il fattore raggiunge il massimo con una variazione ogni 20 campioni sonori in media. Una frequenza perfettamente costante arriva al massimo a 40/100. Con testo sincronizzato le entrate stimate all’inizio della riga modulano il risultato fino al 15%. La combo premia righe con cambi di nota e buona continuità, oppure finestre di tre secondi senza testo sincronizzato.
+- **Ritmo**. Il voto valuta le entrate nelle frasi e la presenza vocale. Il 70% deriva dalle entrate moltiplicate per la radice della presenza, il restante 30% dalla presenza. Si cercano due letture vicine dopo una pausa o un cambio di almeno 0,8 semitoni. Sono tollerati fino a 200 ms di anticipo o ritardo. Il credito scende a zero a 700 ms di ritardo. Le pause lunghe tra le parole separano le frasi. Con i soli tempi di riga la durata è stimata fino alla riga successiva, per un massimo di 4,5 secondi. Se la durata del risultato LRCLIB differisce di oltre due secondi, verifica l’allineamento e confermalo in **Sincronizza** per attivare il voto.
+- **Senza voto**. Se mancano sia la guida sia tempi utili puoi comunque cantare. Il microfono mostra le note rilevate, senza una classifica. Il grafico facoltativo resta disponibile da **Sincronizza**.
 
-Il canto libero non verifica la melodia originale. Nessuna modalità verifica le parole pronunciate. Rientro dalle casse, rumore e latenza possono alterare il voto. Tieni il telefono vicino alla bocca, a distanza dalle casse.
+Solo la modalità Intonazione verifica le note di riferimento. Nessuna modalità verifica le parole pronunciate. Rientro dalle casse, rumore, latenza e versioni con intro diverse possono alterare il voto. Tieni il telefono vicino alla bocca, a distanza dalle casse.
 
 ## Dati e servizi
 
 - L’analisi del microfono avviene nel dispositivo. Durante il canto vengono inviati i valori di frequenza. In modalità diretta e con Node i partecipanti ricevono titolo, righe sincronizzate correnti, nomi e risultati. Se è configurato il servizio stanze Cloudflare, questo inoltra nomi, identificativi temporanei, frequenze, stato del brano e risultati, senza titolo né testo. I file e le registrazioni vocali non vengono inviati al server.
 - I preferiti YouTube, quelli delle basi libere e la preferenza di movimento rimangono nel browser. La scaletta è temporanea. La ricerca integrata usa un Worker Cloudflare o il server Node. La chiave rimane sul server. La configurazione è descritta in [DEPLOY.md](DEPLOY.md).
-- Per i video la ricerca del testo interroga LRCLIB automaticamente. Per file locali e basi libere la richiesta parte solo su scelta dell’utente. Il confronto usa titolo, artista, qualità delle temporizzazioni e distanza dalla durata del player, quando nota. Alcuni video con intro, live o montaggi richiedono un LRC dedicato.
+- Per i video senza guida salvata, l’host interroga [LRCLIB](https://lrclib.net/docs) e, con titolo, artista e durata disponibili, [Karalyr](https://www.karalyr.com/docs). Quando mancano i tempi dettagliati può chiedere al server o al Worker di cercare su [Better Lyrics](https://docs.betterlyrics.org/) usando anche l’album se disponibile. Un risultato con tempi delle parole ha precedenza sulle semplici righe. Se la ricerca aggiuntiva fallisce rimane disponibile il risultato LRCLIB. Per file locali e basi libere la ricerca parte solo su richiesta. Nessun servizio di ricerca riceve il segnale dei microfoni o il TXT importato.
 - Riferimenti tecnici consultati per il confronto dei metadati [Metrolist, provider LRCLIB](https://github.com/MetrolistGroup/Metrolist/blob/main/shared/src/commonMain/kotlin/com/metrolist/shared/api/lyrics/LrcLibLyricsProvider.kt) e [LRCLIB](https://lrclib.net/docs).

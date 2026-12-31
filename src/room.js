@@ -36,6 +36,7 @@ export function connect(code, onOpen, onMessage, onClose, status = () => {}) {
         title: msg.title ? '1' : '',
         playing: msg.playing,
         finished: msg.finished,
+        free: !!msg.free,
         guided: msg.guided,
         rows: msg.rows,
       }

@@ -1,3 +1,4 @@
+import { timingQuery, fetchTiming } from './worker/timing.js'
 import { readQuery, searchYouTube } from './worker/youtube.js'
 import express from 'express'
 import { readFileSync } from 'node:fs'
@@ -23,6 +24,24 @@ app.get('/api/config', (_, res) =>
 
 const searches = new Map()
 setInterval(() => searches.clear(), 60000).unref()
+app.post('/api/timing', express.urlencoded({ extended: false, limit: 2048 }), async (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  if (!req.is('application/x-www-form-urlencoded')) return res.sendStatus(400)
+  if (Object.values(req.body).some(value => typeof value !== 'string')) return res.sendStatus(400)
+  const params = timingQuery(new URLSearchParams(req.body))
+  if (!params) return res.sendStatus(400)
+  const key = 'timing:' + req.ip
+  const count = searches.get(key) || 0
+  if (count >= 12) return res.sendStatus(429)
+  searches.set(key, count + 1)
+  try {
+    const data = await fetchTiming(params, process.env.BETTERLYRICS_API_KEY)
+    if (!data) return res.sendStatus(404)
+    res.json(data)
+  } catch {
+    res.sendStatus(502)
+  }
+})
 app.get('/api/search', async (req, res) => {
   res.set('Cache-Control', 'no-store')
   const q = readQuery(new URL(req.originalUrl, 'http://localhost').searchParams)

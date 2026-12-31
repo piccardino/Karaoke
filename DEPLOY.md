@@ -33,7 +33,13 @@ npx wrangler@4.177.0 secret put YOUTUBE_API_KEY
 
 Per aggiornare il codice del Worker ripeti il deploy. Per ruotare la chiave aggiorna soltanto il segreto e revoca la vecchia chiave su Google Cloud. Non inserire mai il valore nel file Wrangler, nei comandi o in un commit.
 
-Il Worker accetta solo POST su `/api/search` con un parametro `q` nel corpo del modulo (massimo 2048 byte) e l’origine configurata in `SITE_ORIGIN`. Il controllo dell’origine limita l’uso dal browser e non autentica i client. I limiti per località Cloudflare sono 6 ricerche al minuto per IP e 24 richieste al minuto verso Google in totale per località. Sono approssimativi. La cache dura 180 secondi e conserva solo gli identificativi e i titoli dei video e dei canali. Non conserva audio. I log di Cloudflare restano attivi. Il browser invia il titolo nel corpo della richiesta per tenerlo fuori dall’URL in ingresso. Google riceve la ricerca per fornire i risultati. Verifica in rete nel browser che venga inviata solo la query. Una ricerca ripetuta può essere servita dalla cache. HTTP 429 segnala un limite raggiunto.
+La ricerca YouTube del Worker accetta solo POST su `/api/search` con un parametro `q` nel corpo del modulo (massimo 2048 byte) e l’origine configurata in `SITE_ORIGIN`. Il controllo dell’origine limita l’uso dal browser e non autentica i client. I limiti per località Cloudflare sono 6 ricerche al minuto per IP e 24 richieste al minuto verso Google in totale per località. Sono approssimativi. La cache dura 180 secondi e conserva solo gli identificativi e i titoli dei video e dei canali. Non conserva audio. I log di Cloudflare restano attivi. Il browser invia il titolo nel corpo della richiesta per tenerlo fuori dall’URL in ingresso. Google riceve la ricerca per fornire i risultati. Verifica in rete nel browser che venga inviata solo la query. Una ricerca ripetuta può essere servita dalla cache. HTTP 429 segnala un limite raggiunto.
+
+## Tempi delle parole
+
+Aggiorna anche il Worker di ricerca quando pubblichi questa versione su GitHub Pages. Se usi il relay facoltativo, aggiorna anche il Worker delle stanze per comunicare ai telefoni la modalità senza voto. In modalità Node riavvia il server aggiornato.
+
+Il Worker di ricerca e il server Node supportano POST su `/api/timing`. Accettano solo titolo, artista, album e durata nel modulo e contattano esclusivamente Better Lyrics. Usano limiti separati dalla ricerca YouTube e non salvano il testo nella cache. Il servizio può richiedere una chiave per risultati mancanti in cache. Il segreto facoltativo `BETTERLYRICS_API_KEY` va configurato esclusivamente nel Worker di ricerca o nell’ambiente del server Node. Senza chiave una risposta non disponibile lascia attive le altre fonti.
 
 ## Node con HTTPS
 

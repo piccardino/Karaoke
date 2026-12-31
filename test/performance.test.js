@@ -5,22 +5,41 @@ import { Session } from '../src/session.js'
 import { parseChart } from '../src/chart.js'
 import { wordAt } from '../src/lyrics.js'
 
-test('free singing rewards settled changes but a steady tone cannot exceed 40', () => {
-  const flat = new Score(),
-    moving = new Score(),
-    jitter = new Score()
-  for (let i = 0; i < 100; i++) {
-    flat.sample(330)
-    moving.sample(Math.floor(i / 10) % 2 ? 330 : 440)
-    jitter.sample(i % 2 ? 330 : 440)
+test('free singing never ranks two unrelated melodies by their variety', () => {
+  for (const swap of [true, false]) {
+    const free = new Score()
+    const guided = new Score()
+    for (let i = 0; i < 200; i++) {
+      const expected = Math.floor(i / 10) % 2 ? 247 : 220
+      const hz = swap ? 467 - expected : expected
+      free.sample(hz)
+      guided.sample(hz, expected, i / 10, Math.floor(i / 10))
+    }
+    assert.equal(free.result(), null)
+    assert.equal(guided.result().points, swap ? 0 : 100)
   }
-  assert.equal(flat.result().points, 40)
-  assert.equal(flat.result().variety, 0)
-  assert.equal(flat.result().timing, undefined)
-  assert.ok(moving.result().points > 80)
-  assert.ok(moving.result().bestCombo >= 2)
-  assert.equal(jitter.result().variety, 0)
-  assert.ok(jitter.result().points < 10)
+})
+test('rhythm favours phrase entries over a drone across breaks or alternating noise', () => {
+  const clean = new Score(),
+    drone = new Score(),
+    jitter = new Score(),
+    late = new Score()
+  for (let i = 0; i < 120; i++) {
+    const start = Math.floor(i / 30) * 3
+    const active = i % 30 < 20
+    const args = [active ? undefined : 0, i / 10, start]
+    clean.sample(active ? 220 : 0, ...args)
+    drone.sample(220, ...args)
+    jitter.sample(i % 2 ? 220 : 440, ...args)
+    late.sample(active && i % 30 > 8 ? 220 : 0, ...args)
+  }
+  assert.equal(clean.result().points, 100)
+  assert.equal(clean.result().accuracy, undefined)
+  assert.equal(clean.result().presence, 100)
+  assert.equal(clean.result().bestCombo, 4)
+  assert.ok(drone.result().points < 50)
+  assert.ok(jitter.result().points <= 30)
+  assert.ok(late.result().points < 30)
 })
 test('a timed line estimates entrances without pretending to know the melody', () => {
   const a = new Score(),

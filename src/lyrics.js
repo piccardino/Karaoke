@@ -30,6 +30,7 @@ export function parseLRC(raw) {
 export function wordAt(line, time) {
   if (!line?.words) return null
   const word = line.words[lineAt(line.words, time - line.time + 1e-6)]
+  if (word?.until != null && time - line.time >= word.until) return null
   return word && word.end > word.start ? [word.start, word.end] : null
 }
 
@@ -76,8 +77,9 @@ export function choose(rows, title, artist, duration) {
     const delta = duration && item.duration ? Math.abs(duration - item.duration) : 0
     if (!name || name !== key(title) || (artist && !singer.includes(key(artist))) || delta > 12) continue
     const lines = parseLRC(typeof item.syncedLyrics === 'string' ? item.syncedLyrics : '')
-    if (lines.some((l) => l.text)) matches.push({ lines, rank: 100 - delta })
-    else if (item.plainLyrics) matches.push({ lines: [], plain: item.plainLyrics, rank: -delta })
+    const meta = { delta, album: item.albumName, artistName: item.artistName, trackName: item.trackName }
+    if (lines.some((l) => l.text)) matches.push({ ...meta, lines, rank: 100 - delta })
+    else if (item.plainLyrics) matches.push({ ...meta, lines: [], plain: item.plainLyrics, rank: -delta })
   }
   return matches.sort((a, b) => b.rank - a.rank)[0]
 }
@@ -92,7 +94,7 @@ export async function lookup(title, artist, duration, signal) {
     if (signal.aborted) throw signal.reason
     const controller = new AbortController()
     const abort = () => controller.abort()
-    const timer = setTimeout(abort, 6500)
+    const timer = setTimeout(abort, 2200)
     signal.addEventListener('abort', abort, { once: true })
     try {
       const res = await fetch('https://lrclib.net/api/search?' + new URLSearchParams(params), {

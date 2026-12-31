@@ -8,7 +8,9 @@ import { isBacking, matchBacking } from './backing.js'
 import { picks, ranges, filterPicks } from './catalog.js'
 import { note, voiceGate } from './pitch.js'
 import { Session } from './session.js'
-import { metadata, parseLRC, lookup, lineAt, wordAt } from './lyrics.js'
+import { resolveTiming, phrases, phraseAt } from './timing.js'
+import { readGuide, saveGuide } from './video-guide.js'
+import { metadata, parseLRC, lineAt, wordAt } from './lyrics.js'
 import { videoId, search, embed, searchEndpoint } from './youtube.js'
 icons()
 
@@ -69,7 +71,7 @@ function displayLive(rows) {
   panel.hidden = !wide
   if (!wide) return
   rows ??= round.live(performance.now(), !finished && player?.playing())
-  const key = JSON.stringify(rows)
+  const key = modeLabel() + JSON.stringify(rows)
   if (key === liveKey) return
   liveKey = key
   panel.classList.toggle('many', rows.length > 3)
@@ -87,8 +89,8 @@ function displayLive(rows) {
             '</small><strong>' +
             escape(row.name) +
             '</strong></span><b>' +
-            (row.points ?? '—') +
-            '<i>/100</i></b></div>',
+            (guidedMode() || windows.length ? (row.points ?? '—') + '<i>/100</i>' : '♪') +
+            '</b></div>',
         )
         .join('')
     : externalOnly
@@ -542,7 +544,14 @@ function clearFiles() {
 dialog.addEventListener('close', () => {
   if (!dialog.open) clearFiles()
 })
-let drawPractice, idleSince, chart
+let drawPractice, idleSince, chart, guideText
+let windows = []
+function modeLabel() {
+  return guidedMode() ? 'Intonazione' : windows.length ? 'Ritmo' : 'Senza voto'
+}
+function showMode() {
+  $('track').dataset.mode = modeLabel()
+}
 let freeGraph = false
 function guidedMode() {
   return !!chart || player?.mode === 'guide'
@@ -556,7 +565,9 @@ function configureLane() {
 }
 
 function resetTrack() {
-  chart = drawPractice = idleSince = undefined
+  chart = drawPractice = idleSince = guideText = undefined
+  windows = []
+  delete $('track').dataset.mode
   $('lane').hidden = true
   $('practice').hidden = $('saveBase').hidden = true
   $('textLabel').textContent = 'Testo'
@@ -598,6 +609,7 @@ async function select(song, { auto = false, other, original } = {}) {
   resetTrack()
   track = song
   song.auto = auto
+  song.manual = song.checkSync = song.durationKnown = false
   song.started = false
   song.checked = false
   session = new AbortController()
@@ -665,6 +677,15 @@ async function select(song, { auto = false, other, original } = {}) {
   player.volume?.($('volume').value / 100)
   player.voice?.($('voice').value / 100)
   configureLane()
+  showMode()
+  const saved = readGuide(song.id)
+  if (saved) {
+    song.manual = true
+    song.auto = false
+    shift = saved.shift
+    updateText(saved, 'Guida salvata su questo dispositivo · Voto per nota')
+    return
+  }
   if (song.id) autoBacking(song, signal)
   if (song.lrc) {
     const file = song.lrc
@@ -673,7 +694,7 @@ async function select(song, { auto = false, other, original } = {}) {
   } else if (song.seed) {
     $('saveBase').hidden = false
     $('status').textContent = 'Segui le note sulla linea bianca. Puoi importare il tuo testo da Sincronizza.'
-  } else if (song.id && song.title !== 'Video YouTube') loadText()
+  } else if (song.id && song.title !== 'Video YouTube' && player.duration()) loadText()
   else if (song.id) $('status').textContent = 'Avvia il video per riconoscere il brano.'
   else $('status').textContent = 'Importa un LRC o cerca il testo da Sincronizza.'
   tick()
@@ -719,19 +740,27 @@ function replay() {
 }
 
 function updateText(data, message) {
-  if (chart || data?.melody) {
+  if (finished) return
+  if (data?.removeGuide || data?.melody || (!guidedMode() && windows.length)) {
     chart = data?.melody
+    guideText = data?.raw
     round.reset()
     configureLane()
     displayLive()
   }
   lines = data?.lines || []
+  track.checkSync = !guidedMode() && (data?.delta > 2 || data?.uncertain) && !!lines.length
+  windows = track.checkSync ? [] : phrases(lines)
+  showMode()
   plain = lines.length ? '' : data?.plain || ''
   lyricKey = undefined
   $('status').textContent =
+    (track.checkSync &&
+      'Versione da verificare. Controlla le entrate in Sincronizza per attivare il voto.') ||
     message ||
     (lines.length
-      ? 'Testo sincronizzato'
+      ? (data?.source || 'Testo importato') +
+        (guidedMode() ? ' · Voto per nota' : windows.length ? ' · Entrate e presenza' : ' · Senza voto')
       : plain
         ? 'Testo senza sincronizzazione'
         : 'Testo non trovato. Controlla titolo e artista o importa un LRC.')
@@ -754,8 +783,10 @@ async function readText(file) {
         return notice(error.message)
       }
       if (imported) {
-        updateText(imported, 'Guida UltraStar · Punteggio per nota')
-        notice('Guida UltraStar caricata. Verifica la sincronizzazione con il brano.')
+        updateText({ ...imported, raw }, 'Guida UltraStar · Punteggio per nota')
+        if (track.id && !saveGuide(track.id, raw, shift))
+          notice('Guida attiva solo per questo turno. Memoria locale non disponibile.')
+        else notice('Guida UltraStar caricata. Verifica la sincronizzazione con il brano.')
       } else updateText({ lines: parseLRC(raw), plain: raw })
     }
   } catch {
@@ -766,16 +797,18 @@ async function loadText() {
   lyricsRequest?.abort()
   lyricsRequest = new AbortController()
   const { signal } = lyricsRequest
-  $('status').textContent = 'Ricerca su LRCLIB…'
+  $('status').textContent = 'Cerco il testo e i tempi di entrata…'
   try {
     track.durationKnown = !!player.duration()
-    const data = await lookup(track.meta.title, track.meta.artist, player.duration(), signal)
+    const data = await resolveTiming(track.meta.title, track.meta.artist, player.duration(), signal)
+    if (data && (!track.meta.artist || !track.durationKnown)) data.uncertain = true
     if (signal.aborted) return
-    if (!data && (lines.length || plain))
+    if ((!data || (!data.lines?.length && lines.length)) && (lines.length || plain))
       $('status').textContent = 'Nessun risultato. Mantengo il testo attuale.'
     else updateText(data)
   } catch {
-    if (!signal.aborted) $('status').textContent = 'LRCLIB non disponibile. Puoi importare il tuo LRC.'
+    if (!signal.aborted)
+      $('status').textContent = 'Servizi non disponibili. Puoi importare un LRC o una guida.'
   }
 }
 function lyrics() {
@@ -784,6 +817,9 @@ function lyrics() {
     'Testo e microfono',
     '<div class="row spread"><button id="delay" class="outline">− 0,25 s</button><b id="offset"></b><button id="advance" class="outline">+ 0,25 s</button></div>' +
       '<small>Il segno + anticipa le righe. Il segno − le ritarda.</small>' +
+      (track.checkSync
+        ? '<button id="confirmSync" class="primary">Tempi verificati · Attiva ritmo</button>'
+        : '') +
       (guidedMode()
         ? ''
         : '<label class="toggle"><input id="freeGraph" type="checkbox"><span></span>Grafico nel canto libero</label>') +
@@ -794,10 +830,20 @@ function lyrics() {
           '</div></details>') +
       '<label>Importa LRC, TXT o guida UltraStar<input id="import" type="file" accept=".lrc,.txt"></label>' +
       '<small>Con un TXT UltraStar a voce singola puoi seguire le note anche su YouTube. Il ritardo sposta insieme testo e note. Cambiare guida azzera il punteggio.</small>' +
-      (chart ? '<button id="removeGuide" class="outline">Disattiva guida UltraStar</button>' : '') +
-      '<form id="match"><label>Titolo<input id="titleField" required></label><label>Artista<input id="artistField"></label><button class="primary">Cerca su LRCLIB</button></form>',
+      (track.id
+        ? '<small>La guida importata e la regolazione dei tempi vengono salvate in questo browser solo per questo video.</small>'
+        : '') +
+      (chart ? '<button id="removeGuide" class="outline">Disattiva e rimuovi guida</button>' : '') +
+      '<form id="match"><label>Titolo<input id="titleField" required></label><label>Artista<input id="artistField"></label><button class="primary">Cerca testo sincronizzato</button></form>',
   )
   if (!externalOnly) bindMicControls()
+  if ($('confirmSync'))
+    $('confirmSync').onclick = () => {
+      track.manual = true
+      lyricsRequest?.abort()
+      updateText({ lines }, 'Ritmo · Tempi confermati')
+      dialog.close()
+    }
   if ($('freeGraph')) {
     $('freeGraph').checked = freeGraph
     $('freeGraph').onchange = (e) => {
@@ -807,13 +853,17 @@ function lyrics() {
   }
   if (chart)
     $('removeGuide').onclick = () => {
-      updateText({ lines }, 'Guida UltraStar disattivata')
+      lyricsRequest?.abort()
+      if (track.id && !saveGuide(track.id, null)) notice('Non riesco a cancellare la guida salvata.')
+      updateText({ lines, removeGuide: true }, 'Guida disattivata · Restano i tempi del testo')
       dialog.close()
     }
   $('titleField').value = track.meta.title
   $('artistField').value = track.meta.artist
   const adjust = (amount) => {
     shift += amount
+    if (amount && guideText && track.id && !saveGuide(track.id, guideText, shift))
+      notice('Regolazione valida solo per questo turno.')
     $('offset').textContent = (shift > 0 ? '+' : '') + shift.toFixed(2) + ' s'
     tick()
   }
@@ -871,11 +921,7 @@ function metrics(result, guided) {
         ['Attacchi', result.timing],
         ['Tenuta', result.hold],
       ]
-    : [
-        ['Stabilità', result.accuracy],
-        ['Varietà', result.variety],
-        ['Entrate', result.timing],
-      ]
+    : [['Entrate', result.timing]]
   labels.push(['Presenza', result.presence])
   const cells = labels
     .filter(([, value]) => Number.isFinite(value))
@@ -890,12 +936,14 @@ function metrics(result, guided) {
       : '')
   )
 }
-function summary(rows, guided) {
+function summary(rows, guided, free = !guided && !windows.length) {
+  if (free)
+    return '<p>Canto libero · Senza voto</p><small>Per valutare il ritmo serve un testo sincronizzato. Per l’intonazione serve una guida melodica.</small>'
   return (
     '<small>' +
     (guided
       ? 'Canto guidato · Intonazione, attacchi e tenuta delle note. Puoi cantare anche in un’altra ottava.'
-      : 'Canto libero · Stabilità, varietà e presenza. Il testo sincronizzato aiuta a stimare le entrate. Senza guida non si verifica la melodia.') +
+      : 'Ritmo · Entrate e presenza nelle frasi del testo. L’intonazione non viene valutata.') +
     '</small>' +
     (rows.length
       ? rows
@@ -916,6 +964,7 @@ function summary(rows, guided) {
 function finish() {
   if (!player || finished) return
   player.pause()
+  lyricsRequest?.abort()
   finished = true
   round.finish()
   stopMic()
@@ -942,16 +991,15 @@ function grade(time) {
   } else if (guidedMode()) {
     round.sample(player.reference(time), now, time)
   } else {
-    const current = lines[lineAt(lines, time + shift)]
-    const rest = lines.length && (!current?.text || time + shift - current.time > 12)
-    round.sample(rest ? 0 : undefined, now, time, current ? current.time - shift : undefined)
+    const current = phraseAt(windows, time + shift)
+    round.sample(current ? undefined : 0, now, time, current ? current.time - shift : undefined)
   }
 }
 function tick(sample = false) {
   if (!player) return
   const playing = player.playing()
   if (playing) track.started = true
-  if (track.id && !track.checked && (playing || (track.auto && !track.manual))) {
+  if (track.id && !track.checked && !finished && (playing || track.auto || player.duration())) {
     const data = player.info()
     if (data.title && (player.duration() || track.auto)) {
       track.checked = !!player.duration()
@@ -1158,6 +1206,7 @@ function sendState() {
     lines: view.rows.map((t) => t?.slice(0, 320)),
     finished,
     guided: guidedMode(),
+    free: !guidedMode() && !windows.length,
     rows: finished ? round.results() : [],
   })
 }
@@ -1181,7 +1230,11 @@ function receive(msg) {
     if (finished)
       $('phoneScores').innerHTML =
         '<h2>Risultati</h2>' +
-        summary(msg.rows.filter((s) => s && typeof s.name === 'string').slice(0, 13), msg.guided)
+        summary(
+          msg.rows.filter((s) => s && typeof s.name === 'string').slice(0, 13),
+          msg.guided,
+          msg.free === true,
+        )
     return
   }
   if (msg.type === 'hello' && !singers.has(msg.id)) {
@@ -1434,8 +1487,7 @@ setInterval(() => {
               '">' +
               escape(s.name) +
               ' · ' +
-              (s.points ?? '—') +
-              '/100' +
+              (guidedMode() || windows.length ? (s.points ?? '—') + '/100' : '♪') +
               (s.feedback ? ' · ' + escape(s.feedback) : '') +
               (s.combo >= 2 ? ' · Combo ×' + s.combo : '') +
               '</span>',

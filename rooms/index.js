@@ -70,6 +70,7 @@ export class KaraokeRoom extends DurableObject {
         type: 'state',
         playing: !!msg.playing,
         finished: !!msg.finished,
+        free: !!msg.free,
         guided: !!msg.guided,
         title: msg.title ? '1' : '',
         lines: ['', '', ''],

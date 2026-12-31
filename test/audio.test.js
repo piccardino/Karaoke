@@ -30,12 +30,12 @@ test('scores compare pitch only with a guide, ignore rests and penalize silence'
   assert.equal(missing.result().presence, 50)
   assert.ok(missing.result().points < 100)
 })
-test('free mode requires enough voiced samples and accounts for unstable pitch', () => {
+test('without a timing or pitch reference even a noisy input stays ungraded', () => {
   const performance = new Score()
   for (let i = 0; i < 25; i++) performance.sample(0)
   assert.equal(performance.result(), null)
   for (let i = 0; i < 25; i++) performance.sample(i % 2 ? 330 : 440)
-  assert.ok(performance.result().points < 20)
+  assert.equal(performance.result(), null)
 })
 
 test('quiet low and high voices are detected without lowering the isolated guide gate', () => {

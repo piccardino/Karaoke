@@ -82,8 +82,7 @@ export class Score {
   sung = 0
   accuracy = 0
   previous = null
-  stable = null
-  moves = 0
+  lastAttack = -Infinity
   guided = false
   chunk = null
   entries = 0
@@ -93,17 +92,15 @@ export class Score {
   bestCombo = 0
   feedback = ''
 
-  // One chunk per reference note, or per lyric line / three-second window in free mode.
+  // One chunk per reference note or timed vocal phrase.
   closeChunk() {
     const c = this.chunk
     if (!c) return
-    if (c.timed) {
-      this.entries++
-      this.timing += c.entry ?? 0
-    }
+    this.entries++
+    this.timing += c.entry ?? 0
     const good = c.guided
       ? c.hits / c.frames >= 0.7 && c.entry >= 0.5
-      : c.frames >= 5 && c.moves > 0 && c.quality / c.frames >= 0.65 && (!c.timed || c.entry >= 0.5)
+      : c.hits / c.frames >= 0.6 && c.entry >= 0.5
     this.combo = good ? this.combo + 1 : 0
     this.bestCombo = Math.max(this.bestCombo, this.combo)
     this.chunk = null
@@ -112,37 +109,37 @@ export class Score {
   jump() {
     this.closeChunk()
     this.combo = 0
-    this.previous = this.stable = null
+    this.previous = null
+    this.lastAttack = -Infinity
     this.feedback = ''
   }
 
   sample(hz, reference, time = this.frames / 10, start) {
-    if (reference === 0) {
+    const guided = reference > 0
+    const n = hz ? midi(hz) : null
+    const movement = this.previous === null || !hz ? Infinity : Math.abs(n - this.previous)
+    // Keep tracking through rests to distinguish early attacks from a held tone.
+    if (!guided && hz && movement >= 0.8) this.lastAttack = time
+    this.previous = n
+    if (reference === 0 || (!guided && start === undefined)) {
       this.closeChunk()
-      this.previous = this.stable = null
-      this.feedback = ''
+      this.feedback = hz ? note(hz) : ''
       return
     }
-    const guided = reference > 0
     this.guided = guided
     // An isolated vocal recording has no note boundaries. Detect a new pitch
     // from a change relative to the beginning of the note, ignoring vibrato.
     const c = this.chunk
-    const timed = guided || start !== undefined
     if (start === undefined) {
-      if (guided) start = c && c.guided && Math.abs(midi(reference) - midi(c.ref)) < 0.8 ? c.start : time
-      else start = Math.floor(time / 3) * 3
+      start = c && c.guided && Math.abs(midi(reference) - midi(c.ref)) < 0.8 ? c.start : time
     }
-    if (c && (start !== c.start || guided !== c.guided || timed !== c.timed)) this.closeChunk()
+    if (c && (start !== c.start || guided !== c.guided)) this.closeChunk()
     const current = (this.chunk ??= {
       start,
       guided,
-      timed,
       ref: reference,
       frames: 0,
       hits: 0,
-      quality: 0,
-      moves: 0,
     })
     this.frames++
     current.frames++
@@ -151,7 +148,6 @@ export class Score {
       this.feedback = ''
       return
     }
-    const n = midi(hz)
     this.sung++
     if (guided) {
       const offset = deviation(hz, reference)
@@ -164,48 +160,30 @@ export class Score {
         this.held++
       }
     } else {
-      const movement = this.previous === null ? 0 : Math.abs(n - this.previous)
-      // LRC marks a line, not a note. Estimate the entrance from a new
-      // vocal attack or a change in pitch close to that line's start.
-      if (timed && (this.previous === null || movement >= 0.8))
-        current.entry ??= clamp(1 - (time - start - 0.25) / 0.5)
-      const quality = clamp(1 - Math.max(0, movement - 0.35) / 2)
-      current.quality += quality
-      this.accuracy += quality
+      const delay = this.lastAttack - start
+      // Require a second nearby reading so isolated spikes cannot win an entrance.
+      if (movement < 0.8 && delay >= -0.2 && time - this.lastAttack < 0.3)
+        current.entry ??= clamp(1 - (delay - 0.2) / 0.5)
+      if (movement < 0.8) current.hits++
       this.feedback = note(hz)
-      // Reward a pitch change only after two close readings, not a random jump.
-      if (this.previous !== null && movement <= 0.5) {
-        const center = (this.previous + n) / 2
-        if (this.stable === null) this.stable = center
-        else if (Math.abs(center - this.stable) >= 1) {
-          this.stable = center
-          current.moves++
-          this.moves++
-        }
-      }
     }
-    this.previous = n
   }
 
   result() {
     if (this.sung < 15) return null
     const accuracy = this.accuracy / this.sung
     const presence = this.sung / this.frames
-    const total = this.entries + Number(!!this.chunk?.timed)
+    const total = this.entries + Number(!!this.chunk)
     const timing = (this.timing + (this.chunk?.entry ?? 0)) / Math.max(1, total)
     const hold = this.held / this.frames
-    const variety = clamp((this.moves * 20) / this.sung)
-    const base = accuracy * Math.sqrt(presence)
-    const rhythm = total ? 0.85 + 0.15 * timing : 1
     const points = this.guided
-      ? 0.6 * base + 0.2 * timing + 0.2 * hold
-      : base * (0.4 + 0.6 * variety) * rhythm
+      ? 0.6 * accuracy * Math.sqrt(presence) + 0.2 * timing + 0.2 * hold
+      : 0.7 * timing * Math.sqrt(presence) + 0.3 * presence
     return {
       points: percent(points),
-      accuracy: percent(accuracy),
       presence: percent(presence),
-      ...(total ? { timing: percent(timing) } : {}),
-      ...(this.guided ? { hold: percent(hold) } : { variety: percent(variety) }),
+      timing: percent(timing),
+      ...(this.guided ? { accuracy: percent(accuracy), hold: percent(hold) } : {}),
       bestCombo: this.bestCombo,
     }
   }

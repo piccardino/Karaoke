@@ -1666,3 +1666,26 @@ body:not(.wide) #wideSync,
     margin: 3px 0;
   }
 }
+
+#track[data-mode]::before {
+  content: attr(data-mode);
+  display: inline-block;
+  vertical-align: middle;
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.025em;
+  line-height: 1.5;
+  margin-right: 0.7rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 2rem;
+  background: #312844;
+  color: #dec6ff;
+}
+#track[data-mode='Intonazione']::before {
+  color: #69f4da;
+  background: #133738;
+}
+#track[data-mode='Senza voto']::before {
+  color: #d3cede;
+  background: #302f3c;
+}
