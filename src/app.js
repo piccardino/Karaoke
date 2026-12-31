@@ -7,6 +7,7 @@ import { microphone, localPlayer, catalogPlayer, targetAt } from './audio.js'
 import { isBacking, matchBacking } from './backing.js'
 import { picks, ranges, filterPicks } from './catalog.js'
 import { note, voiceGate } from './pitch.js'
+import { liveControls } from './live.js'
 import { Session } from './session.js'
 import { resolveTiming, phrases, phraseAt } from './timing.js'
 import { readGuide, saveGuide } from './video-guide.js'
@@ -208,6 +209,15 @@ let lines = [],
 const round = new Session()
 const singers = round.singers,
   queue = []
+const live = liveControls({
+  room: () => room,
+  stream: () => mic?.stream,
+  guest: () => !!guestName,
+  singers,
+  ready: () => !!player && !finished,
+  playing: () => !!player?.playing(),
+  notice,
+})
 let favorites = []
 try {
   const saved = JSON.parse(localStorage.favorites || '[]')
@@ -565,6 +575,7 @@ function configureLane() {
 }
 
 function resetTrack() {
+  live.clear()
   chart = drawPractice = idleSince = guideText = undefined
   windows = []
   delete $('track').dataset.mode
@@ -964,6 +975,7 @@ function summary(rows, guided, free = !guided && !windows.length) {
 function finish() {
   if (!player || finished) return
   player.pause()
+  live.clear()
   lyricsRequest?.abort()
   finished = true
   round.finish()
@@ -1020,6 +1032,8 @@ function tick(sample = false) {
     round.reset()
   }
   if (playing !== previousPlaying) {
+    if (playing) live.cancelTests()
+    if ($('livePanel')) live.render()
     $('play').innerHTML = icon(playing ? 'pause' : 'play')
     $('play').ariaLabel = playing ? 'Pausa' : 'Riproduci'
     $('record').classList.toggle('playing', playing)
@@ -1056,6 +1070,7 @@ function announceMic(enabled) {
   keepScreen()
 }
 function stopMic() {
+  if (guestName) live.clear()
   micToken++
   const enabled = !!mic
   mic?.close()
@@ -1211,6 +1226,7 @@ function sendState() {
   })
 }
 function receive(msg) {
+  if (msg.type === 'live') return live.receive(msg)
   if (guestName) {
     if (
       msg.type !== 'state' ||
@@ -1243,13 +1259,18 @@ function receive(msg) {
     sendState()
   }
   if (msg.type === 'left') {
+    live.remove(msg.id)
     round.leave(msg.id)
     roomLabels()
   }
-  if (msg.type === 'mic' && round.setMic(msg.id, msg.enabled === true)) roomLabels()
+  if (msg.type === 'mic' && round.setMic(msg.id, msg.enabled === true)) {
+    if (!msg.enabled) live.remove(msg.id)
+    roomLabels()
+  }
   if (msg.type === 'pitch') round.read(msg.id, msg.hz, performance.now())
 }
 function roomLabels() {
+  live.render()
   const names = [...singers]
     .filter(([id]) => id !== 'host')
     .map(([, s]) => s.name + (s.active ? ' (microfono acceso)' : ' (microfono spento)'))
@@ -1280,6 +1301,7 @@ function setExternalOnly(enabled) {
   displayLive()
 }
 function leave() {
+  live.clear()
   room?.close()
   room = roomCode = undefined
   setExternalOnly(false)
@@ -1297,6 +1319,7 @@ function leave() {
   dialog.close()
 }
 function openRoom(code, name) {
+  live.clear()
   room?.close()
   modal(
     'Connessione',
@@ -1369,6 +1392,7 @@ async function invite() {
     'Stanza ' + roomCode,
     '<div id="qr"></div><p class="center">Scansiona il QR con il telefono o inserisci il codice stanza.</p>' +
       '<small id="members" class="center"></small>' +
+      '<div id="livePanel"></div>' +
       '<div><label class="toggle"><input id="externalOnly" type="checkbox"><span></span>Solo microfoni esterni</label>' +
       '<small id="roomAudio"></small></div>' +
       (local || link.protocol !== 'https:'
@@ -1401,7 +1425,7 @@ function join(code = '') {
     'Unisciti alla stanza',
     '<form id="joinForm"><label>Il tuo nome<input id="name" autofocus required maxlength="20" placeholder="Nome"></label>' +
       '<label>Codice stanza<input id="code" inputmode="numeric" pattern="[0-9]{8}" required maxlength="8" placeholder="8 cifre"></label>' +
-      '<small>Tocca il microfono per cantare. Il telefono invia solo l’altezza della voce. Testo e punteggi live sono sullo schermo host.</small><button class="primary">Entra</button></form>',
+      '<small>Tocca il microfono per cantare. Il telefono invia le note. La voce si trasmette solo se accetti Microfono Live. Testo e punteggi live sono sullo schermo host.</small><button class="primary">Entra</button></form>',
   )
   $('code').value = code
   $('joinForm').onsubmit = (e) => {
@@ -1499,6 +1523,7 @@ setInterval(() => {
   }
 }, 100)
 window.addEventListener('pagehide', () => {
+  live.clear()
   stopMic()
   room?.close()
   resetTrack()

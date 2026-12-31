@@ -108,6 +108,10 @@ sockets.on('connection', (ws, req) => {
       return
     }
     if (room.host === ws) {
+      if (msg.type === 'live') {
+        const listener = room.guests.get(msg.target)
+        if (listener?.joined) send(listener, msg)
+      }
       if (msg.type === 'state') for (const guest of room.guests.values()) send(guest, msg)
     } else if (msg.type === 'hello' && !ws.joined) {
       ws.joined = true
@@ -117,6 +121,8 @@ sockets.on('connection', (ws, req) => {
         token: typeof msg.token === 'string' ? msg.token.slice(0, 32) : undefined,
         id,
       })
+    } else if (ws.joined && msg.type === 'live') {
+      send(room.host, { ...msg, id })
     } else if (ws.joined && msg.type === 'pitch') {
       send(room.host, { type: 'pitch', hz: Number.isFinite(msg.hz) ? msg.hz : 0, id })
     } else if (ws.joined && msg.type === 'mic') {

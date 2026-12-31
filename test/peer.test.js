@@ -101,3 +101,30 @@ test('direct connection keeps default ICE servers and also offers TCP to the sam
   assert.equal(config.iceServers[1].urls.length, 2)
   assert.deepEqual(peerOptions(), {})
 })
+
+test('live invitations are delivered only to the selected phone, and replies use the connection identity', () => {
+  const inbox = []
+  const host = peerRoom(
+    Peer,
+    undefined,
+    () => {},
+    (msg) => inbox.push(msg),
+    assert.fail,
+    () => {},
+  )
+  const peer = Peer.current
+  peer.emit('open')
+  const a = new Link(),
+    b = new Link()
+  for (const link of [a, b]) {
+    peer.emit('connection', link)
+    link.emit('data', { type: 'hello', name: 'same name' })
+  }
+  const invite = { type: 'live', action: 'invite', target: inbox[0].id, token: '123456789' }
+  host.send(invite)
+  assert.deepEqual(a.messages, [invite])
+  assert.deepEqual(b.messages, [])
+  b.emit('data', { ...invite, action: 'offer', id: inbox[0].id })
+  assert.equal(inbox[2].id, inbox[1].id)
+  host.close()
+})

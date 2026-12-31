@@ -72,7 +72,7 @@ export function peerRoom(Peer, code, ready, receive, fail, status) {
       ready(id)
     })
     channel.on('data', (data) => {
-      if (!stopped && data?.type === 'state') receive(data)
+      if (!stopped && (data?.type === 'state' || data?.type === 'live')) receive(data)
     })
     channel.on('close', closed)
     channel.on('error', closed)
@@ -81,6 +81,7 @@ export function peerRoom(Peer, code, ready, receive, fail, status) {
     if (stopped || code || guests.size >= 12) return guest.close()
     // Never use an identifier supplied by a remote phone as a local score key.
     const guestId = 'guest-' + crypto.getRandomValues(new Uint32Array(4)).join('-')
+    guest.liveId = guestId
     let joined = false
     const timeout = setTimeout(remove, 20000)
     function remove() {
@@ -98,6 +99,7 @@ export function peerRoom(Peer, code, ready, receive, fail, status) {
         receive({ type: 'hello', name: msg.name, token: msg.token, id: guestId })
       } else if (joined && msg?.type === 'mic')
         receive({ type: 'mic', enabled: msg.enabled === true, id: guestId })
+      else if (joined && msg?.type === 'live') receive({ ...msg, id: guestId })
       else if (joined && msg?.type === 'pitch') receive({ type: 'pitch', hz: msg.hz, id: guestId })
     })
     guest.on('close', remove)
@@ -110,7 +112,9 @@ export function peerRoom(Peer, code, ready, receive, fail, status) {
         if (connection?.open && !(connection.dataChannel?.bufferedAmount > 65536)) connection.send(msg)
       }
       if (code) deliver(channel)
-      else for (const guest of guests.keys()) deliver(guest)
+      else for (const guest of guests.keys()) {
+        if (msg.type !== 'live' || msg.target === guest.liveId) deliver(guest)
+      }
     },
     close() {
       if (stopped) return

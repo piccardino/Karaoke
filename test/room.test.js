@@ -44,6 +44,11 @@ test(
     const pitch = await incoming(host)
     assert.equal(pitch.hz, 330)
     assert.notEqual(pitch.id, joined.id)
+    const invite = { type: 'live', action: 'invite', target: joined.id, token: '123456789' }
+    host.send(JSON.stringify(invite))
+    assert.deepEqual(await incoming(guest), invite)
+    second.send(JSON.stringify({ type: 'live', action: 'stop', id: joined.id }))
+    assert.equal((await incoming(host)).id, pitch.id)
     const state = { type: 'state', title: 'Test', playing: true }
     const both = Promise.all([incoming(guest), incoming(second)])
     host.send(JSON.stringify(state))

@@ -1,6 +1,6 @@
 # Karaoke Night
 
-Karaoke in italiano per browser. Apri una stanza sullo schermo principale, collega i telefoni tramite QR e usa il microfono di ciascun dispositivo per il punteggio. Il player riproduce l’audio sullo schermo principale. Il telefono ospite mostra il microfono 3D della home e analizza la voce senza amplificarla. Il testo e i punteggi in diretta restano sullo schermo dell’host.
+Karaoke in italiano per browser. Apri una stanza sullo schermo principale, collega i telefoni tramite QR e usa il microfono di ciascun dispositivo per il punteggio. Il player riproduce l’audio sullo schermo principale. Di default il telefono ospite analizza la voce senza amplificarla. Per inviare la voce alle casse dell’host serve una prova separata con Microfono Live. Il testo e i punteggi in diretta restano sullo schermo dell’host.
 
 ## Avvio rapido
 
@@ -38,6 +38,19 @@ Per usare il dispositivo principale come schermo e altoparlante, lascia attivo *
 Se stai già cantando sul dispositivo principale quando crei la stanza, scegli **Solo microfoni esterni** per spegnere il microfono dell’host senza fermare il brano. Per tornare a cantare dall’host disattiva l’opzione e accendi il microfono manualmente.
 
 Su Android l’host richiede il microfono senza riduzione eco per limitare il passaggio all’audio da chiamata. Se usi lo stesso telefono per la musica e il canto tieni il volume moderato per limitare il rientro della base. Puoi riattivare **Riduci eco della base** in **Microfono dell’host**.
+
+### Microfono Live in prova
+
+1. Apri il sito direttamente nel browser della TV. Usa la stessa rete locale per TV e telefoni. Scegli un brano, tienilo in pausa e abbassa il volume della TV. Evita la duplicazione wireless dello schermo.
+2. Entra nella stanza dal telefono e attiva il microfono per il punteggio. Sulla TV apri **Stanza → Microfono Live → Prova** accanto al cantante.
+3. Sul telefono scegli **Accetta e prova** per inviare la voce direttamente all’host. Rimani in silenzio nella posizione da cui canterai. La TV riproduce tre brevi segnali. Il microfono del telefono li acquisisce e l’host ne misura il ritorno. In questa fase la voce resta esclusa dalle casse.
+4. L’amplificazione si attiva automaticamente se tutti e tre i ritorni sono riconoscibili, il massimo è entro 20 ms e la differenza tra massimo e minimo è entro 5 ms. Il valore mostrato è il massimo arrotondato per eccesso. Si tratta di una soglia sperimentale, il ritardo può essere percepibile. Se la prova fallisce resta attivo il microfono per il punteggio.
+5. Il volume di ciascuna voce parte dal 20%. Alzalo gradualmente da **Stanza** e tieni il telefono lontano dalle casse se senti fischi. Prova un telefono per volta. Le altre voci già amplificate vengono silenziate durante la prova. Avvia la base al termine delle prove.
+6. La voce passa anche in pausa. **Ferma Live** sul telefono o nella stanza interrompe l’invio senza togliere il punteggio. Spegnere il microfono, cambiare brano, finire il turno, lasciare la stanza o nascondere la pagina interrompe la relativa sessione. Ogni nuova prova richiede un altro consenso.
+
+Il test include il percorso acustico dalle casse al telefono. Durante il canto l’app controlla il ritardo dei pacchetti, la coda, le interruzioni e il livello del segnale. La misura acustica avviene solo all’avvio. Ripeti il test se cambi impianto o posizione. Il controllo del livello non può impedire tutti i fischi.
+
+La modalità richiede un contesto sicuro, WebRTC su rete locale e AudioWorklet a 48 kHz. È disponibile nelle stanze PeerJS e Node. Il relay Cloudflare opzionale gestisce solo il punteggio. Ogni telefono usa un canale WebRTC separato per l’audio mono a 16 bit, circa 768 kbit/s prima dei dati di trasporto. La stanza scambia i parametri di connessione solo con il destinatario. L’audio va direttamente all’host, senza registrazioni persistenti. Se la rete isola i dispositivi o il browser non supporta la prova, puoi continuare con il punteggio.
 
 ### Stanza e riconnessione
 

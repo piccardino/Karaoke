@@ -35,6 +35,7 @@ export async function microphone(onEnded, { echo = true, deviceId } = {}) {
     const data = new Float32Array(analyser.fftSize)
     input.connect(cut).connect(analyser)
     return {
+      stream,
       label: track.label,
       echo: track.getSettings?.().echoCancellation,
       level: 0,

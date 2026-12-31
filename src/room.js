@@ -135,5 +135,11 @@ export function connect(code, onOpen, onMessage, onClose, status = () => {}) {
       queueMicrotask(unavailable)
     }
   } else direct()
-  return { send, close: () => end() }
+  return {
+    send,
+    get live() {
+      return !!peer || server
+    },
+    close: () => end(),
+  }
 }
